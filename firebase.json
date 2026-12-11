@@ -32,6 +32,27 @@
         }
       },
       {
+        "source": "/api/event",
+        "function": {
+          "functionId": "event",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/share",
+        "function": {
+          "functionId": "share",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/d/**",
+        "function": {
+          "functionId": "dealPage",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

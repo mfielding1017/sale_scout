@@ -3,13 +3,20 @@
 //   search      GET  /api/search?q=...   signed-in users; searches every store
 //   scanNow     POST /api/scan           signed-in users; re-checks their tracked items now
 //   hourlyScan  every 12 hours           re-checks everyone's items and sends push alerts (name kept from v1)
+//   event       POST /api/event          usage stats and invite credit (signed-in users)
+//   share       POST /api/share          makes a public deal link (signed-in users)
+//   dealPage    GET  /d/<id>             the public page behind a deal link
+//   feedbackAlert  on new feedback       pushes it to the owner's devices
 const { onRequest } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { defineSecret } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
-const { lookupStores } = require('./search');
+const { lookupStores, isBarcode, sortDeals: sortDealsAgain } = require('./search');
+const { bestBuyDeal, mergeBestBuy } = require('./bestbuy');
+const { dealPage, notFoundPage } = require('./sharepage');
 const { toQuery } = require('./input');
 const { rateDeal } = require('./deal');
 const { applyScan, mergeIntoLatest } = require('./scan');
@@ -18,6 +25,9 @@ const { tagDeals } = require('./affiliates');
 admin.initializeApp();
 const db = admin.firestore();
 const SERPAPI_KEY = defineSecret('SERPAPI_KEY');
+const BESTBUY_API_KEY = defineSecret('BESTBUY_API_KEY'); // "none" until a key is added
+const OWNER_EMAIL = defineSecret('OWNER_EMAIL'); // the owner's sign-in email; "none" until set
+const MAX_BONUS_SLOTS = 5;
 const CACHE_MINUTES = 30; // the same search within 30 min reuses results, saving SerpAPI credits
 const APP_URL = 'https://sale-scout-ff2a5.web.app';
 
@@ -66,6 +76,12 @@ async function cachedSearch(query, token = '') {
     return withRating({ deals: tagDeals(snap.get('deals')), token: snap.get('token') || '', title: snap.get('title') || '', brandStore: snap.get('brandStore') || null }, q);
   }
   const r = await lookupStores(q, SERPAPI_KEY.value(), { token });
+  try {
+    const bb = await bestBuyDeal({ title: r.title, upc: isBarcode(q) ? q : '' }, BESTBUY_API_KEY.value());
+    if (bb) r.deals = sortDealsAgain(mergeBestBuy(r.deals, bb), r.title);
+  } catch (e) {
+    logger.warn('best buy lookup failed', { err: e.message });
+  }
   // The cache keeps plain links; affiliate tags are added on the way out, so changing an ID applies at once.
   await ref.set({ v: 3, q, deals: r.deals, token: r.token || '', title: r.title || '', brandStore: r.brandStore || null, at: Date.now() });
   try {
@@ -176,10 +192,136 @@ async function buildPopular(userDocs) {
   await db.collection('stats').doc('popular').set({ items, at: Date.now() });
 }
 
-exports.search = onRequest({ secrets: [SERPAPI_KEY], maxInstances: 5, timeoutSeconds: 60 }, async (req, res) => {
+// ---------- usage stats: metrics/{YYYY-MM-DD} counters, owner-readable ----------
+async function bump(uid, ...fields) {
+  const day = today();
+  const ref = db.collection('metrics').doc(day);
+  const inc = Object.fromEntries(fields.map((f) => [f, admin.firestore.FieldValue.increment(1)]));
+  try {
+    if (uid) {
+      // first activity of the day for this person counts them as active
+      try {
+        await ref.collection('u').doc(uid).create({ at: Date.now() });
+        inc.active = admin.firestore.FieldValue.increment(1);
+      } catch (e) {
+        // already counted today
+      }
+    }
+    await ref.set(inc, { merge: true });
+  } catch (e) {
+    logger.warn('metrics failed', { err: e.message });
+  }
+}
+
+const EVENT_TYPES = new Set(['track', 'storeClick', 'share', 'signup', 'open']);
+
+// Marks the owner's account (by the OWNER_EMAIL secret) so it can open the stats and feedback screen.
+async function markOwner(user) {
+  const owner = String(OWNER_EMAIL.value() || '').trim().toLowerCase();
+  if (!owner || owner === 'none' || user.owner || !user.email || user.email.toLowerCase() !== owner) return false;
+  await admin.auth().setCustomUserClaims(user.uid, { owner: true });
+  return true;
+}
+
+exports.event = onRequest({ secrets: [OWNER_EMAIL], maxInstances: 5, timeoutSeconds: 20 }, async (req, res) => {
   const user = await signedInUser(req);
   if (!user) return res.status(401).json({ error: 'Sign in first.' });
-  const q = await toQuery(String(req.query.q || ''));
+  const madeOwner = await markOwner(user).catch(() => false);
+  const body = typeof req.body === 'object' && req.body ? req.body : {};
+  const type = String(body.type || '');
+  if (!EVENT_TYPES.has(type)) return res.status(400).json({ error: 'Unknown event.' });
+  if (type !== 'signup') {
+    await bump(user.uid, type === 'open' ? 'opens' : type + 's');
+    return res.json({ ok: true, owner: madeOwner || !!user.owner });
+  }
+  // Signup: count once per person, and credit whoever invited them.
+  const me = db.collection('users').doc(user.uid);
+  const ref = /^[A-Za-z0-9]{20,40}$/.test(String(body.ref || '')) ? String(body.ref) : '';
+  let credited = false;
+  let joinedNow = false;
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(me);
+    if (snap.exists && snap.get('scoutJoined')) return;
+    joinedNow = true;
+    const update = { scoutJoined: Date.now() };
+    if (ref && ref !== user.uid) {
+      const inviter = db.collection('users').doc(ref);
+      const inv = await tx.get(inviter);
+      if (inv.exists) {
+        update.scoutReferredBy = ref;
+        const slots = Math.min(MAX_BONUS_SLOTS, (inv.get('scoutBonusSlots') || 0) + 1);
+        tx.set(inviter, { scoutBonusSlots: slots, scoutReferrals: (inv.get('scoutReferrals') || 0) + 1 }, { merge: true });
+        credited = true;
+      }
+    }
+    tx.set(me, update, { merge: true });
+  });
+  if (joinedNow) await bump(user.uid, 'signups', ...(credited ? ['referrals'] : []));
+  res.json({ ok: true, credited });
+});
+
+// ---------- shareable deal links ----------
+exports.share = onRequest({ secrets: [SERPAPI_KEY, BESTBUY_API_KEY], maxInstances: 5, timeoutSeconds: 60 }, async (req, res) => {
+  const user = await signedInUser(req);
+  if (!user) return res.status(401).json({ error: 'Sign in first.' });
+  const body = typeof req.body === 'object' && req.body ? req.body : {};
+  const q = String(body.q || '').slice(0, 200).trim();
+  const t = String(body.t || '').slice(0, 2000);
+  if (!q) return res.status(400).json({ error: 'Nothing to share.' });
+  try {
+    // The page is built from Sale Scout's own results (usually cached), never from what the phone sends.
+    const r = await cachedSearch(q, t);
+    const deals = r.deals.filter((d) => d.sure !== false && !d.resale).slice(0, 8);
+    if (!deals.length) return res.status(400).json({ error: 'No store prices to share for this one.' });
+    const id = crypto.randomBytes(6).toString('base64url');
+    const size = String(body.size || '').replace(/[^\w .\/-]/g, '').slice(0, 12);
+    await db.collection('shares').doc(id).set({
+      title: r.title || q, image: (deals.find((d) => d.thumbnail) || {}).thumbnail || '', deals,
+      deal: r.deal || null, query: q, token: r.token || '', by: user.uid, size, at: Date.now(), views: 0,
+    });
+    await bump(user.uid, 'shares');
+    res.json({ id, url: APP_URL + '/d/' + id });
+  } catch (e) {
+    logger.error('share error', e);
+    res.status(500).json({ error: "Couldn't make a share link. Try again." });
+  }
+});
+
+exports.dealPage = onRequest({ maxInstances: 10, timeoutSeconds: 20 }, async (req, res) => {
+  const id = (String(req.path || '').match(/\/d\/([A-Za-z0-9_-]{4,20})/) || [])[1];
+  const snap = id ? await db.collection('shares').doc(id).get() : null;
+  res.set('Cache-Control', 'public, max-age=300');
+  if (!snap || !snap.exists) return res.status(404).send(notFoundPage());
+  snap.ref.update({ views: admin.firestore.FieldValue.increment(1) }).catch(() => {});
+  res.send(dealPage(snap.data(), id));
+});
+
+// ---------- feedback: pushes each new note to the owner's devices ----------
+exports.feedbackAlert = onDocumentCreated({ document: 'feedback/{id}', secrets: [OWNER_EMAIL] }, async (event) => {
+  const f = event.data && event.data.data();
+  if (!f) return;
+  try {
+    const email = String(OWNER_EMAIL.value() || '').trim();
+    if (!email || email === 'none') return;
+    const owner = await admin.auth().getUserByEmail(email);
+    const tokens = ((await db.collection('users').doc(owner.uid).get()).get('scoutTokens')) || [];
+    if (!tokens.length) return;
+    await admin.messaging().sendEachForMulticast({
+      tokens,
+      notification: { title: `Sale Scout ${f.kind === 'idea' ? 'idea' : 'feedback'}`, body: String(f.text || '').slice(0, 180) },
+      webpush: { fcmOptions: { link: APP_URL + '/#admin' } },
+    });
+  } catch (e) {
+    logger.warn('feedback push failed', { err: e.message });
+  }
+});
+
+exports.search = onRequest({ secrets: [SERPAPI_KEY, BESTBUY_API_KEY], maxInstances: 5, timeoutSeconds: 60 }, async (req, res) => {
+  const user = await signedInUser(req);
+  if (!user) return res.status(401).json({ error: 'Sign in first.' });
+  const raw = String(req.query.q || '');
+  const q = await toQuery(raw);
+  bump(user.uid, 'searches', ...(isBarcode(q) ? ['barcodes'] : []), ...(/https?:\/\//i.test(raw) ? ['sharedIn'] : []));
   const t = String(req.query.t || '').slice(0, 2000); // product token, from the Popular list
   if (!q) return res.status(400).json({ error: "Couldn't read that. Try typing the product name, like \"AirPods Pro 2\"." });
   try {
@@ -191,7 +333,7 @@ exports.search = onRequest({ secrets: [SERPAPI_KEY], maxInstances: 5, timeoutSec
   }
 });
 
-exports.scanNow = onRequest({ secrets: [SERPAPI_KEY], maxInstances: 5, timeoutSeconds: 120 }, async (req, res) => {
+exports.scanNow = onRequest({ secrets: [SERPAPI_KEY, BESTBUY_API_KEY], maxInstances: 5, timeoutSeconds: 120 }, async (req, res) => {
   const user = await signedInUser(req);
   if (!user) return res.status(401).json({ error: 'Sign in first.' });
   try {
@@ -203,7 +345,7 @@ exports.scanNow = onRequest({ secrets: [SERPAPI_KEY], maxInstances: 5, timeoutSe
 });
 
 exports.hourlyScan = onSchedule(
-  { schedule: 'every 12 hours', secrets: [SERPAPI_KEY], timeoutSeconds: 540, memory: '256MiB' },
+  { schedule: 'every 12 hours', secrets: [SERPAPI_KEY, BESTBUY_API_KEY], timeoutSeconds: 540, memory: '256MiB' },
   async () => {
     const users = await db.collection('users').where('scoutCount', '>', 0).get();
     let drops = 0;

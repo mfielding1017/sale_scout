@@ -1,14 +1,35 @@
 rules_version = '2';
-// Sale Scout: each signed-in user can read and write only their own users/{uid} record.
-// stats/* (the Popular list: product names and counts only) is readable by signed-in users.
-// Everything else (searchCache, priceLog) is server-only; cloud functions bypass these rules.
+// Sale Scout security rules. Cloud functions bypass these.
+//   users/{uid}  the owner of the account only; invite credit fields are server-set
+//   stats/*      the Popular list (product names and counts): any signed-in user can read
+//   feedback/*   anyone signed in can send; only the app owner can read
+//   metrics/*    usage counts: only the app owner can read
+//   everything else (searchCache, priceLog, shares) is server-only
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner() { return signedIn() && request.auth.token.owner == true; }
+    function serverSet() { return ['scoutBonusSlots', 'scoutReferrals', 'scoutReferredBy', 'scoutJoined']; }
+
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && !request.resource.data.keys().hasAny(serverSet());
+      allow update: if signedIn() && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(serverSet());
     }
     match /stats/{doc} {
-      allow read: if request.auth != null;
+      allow read: if signedIn();
+    }
+    match /feedback/{id} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'kind', 'text', 'at', 'ua']);
+      allow read: if isOwner();
+    }
+    match /metrics/{day} {
+      allow read: if isOwner();
     }
   }
 }

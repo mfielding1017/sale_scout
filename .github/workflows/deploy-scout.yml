@@ -27,7 +27,7 @@ jobs:
       - name: Make sure the Google services deploys need are on (no-op after the first run)
         run: |
           gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
-          gcloud services enable cloudbilling.googleapis.com cloudresourcemanager.googleapis.com iam.googleapis.com firestore.googleapis.com firebaserules.googleapis.com --project "$PROJECT" --quiet
+          gcloud services enable cloudbilling.googleapis.com cloudresourcemanager.googleapis.com iam.googleapis.com firestore.googleapis.com firebaserules.googleapis.com eventarc.googleapis.com pubsub.googleapis.com --project "$PROJECT" --quiet
       - name: Store the SerpAPI key as a Firebase secret
         env:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
@@ -35,6 +35,19 @@ jobs:
           if [ -n "$SERPAPI_KEY" ]; then
             printf '%s' "$SERPAPI_KEY" | npx -y firebase-tools@14 functions:secrets:set SERPAPI_KEY --data-file=- --project "$PROJECT" --force --non-interactive
           fi
+      - name: Optional secrets (Best Buy key, owner email) default to "none" until set in GitHub
+        env:
+          BESTBUY_API_KEY: ${{ secrets.BESTBUY_API_KEY }}
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+        run: |
+          for NAME in BESTBUY_API_KEY OWNER_EMAIL; do
+            VALUE="${!NAME}"
+            if [ -n "$VALUE" ]; then
+              printf '%s' "$VALUE" | npx -y firebase-tools@14 functions:secrets:set "$NAME" --data-file=- --project "$PROJECT" --force --non-interactive
+            elif ! npx -y firebase-tools@14 functions:secrets:access "$NAME" --project "$PROJECT" >/dev/null 2>&1; then
+              printf 'none' | npx -y firebase-tools@14 functions:secrets:set "$NAME" --data-file=- --project "$PROJECT" --force --non-interactive
+            fi
+          done
       - name: Deploy
         run: npx -y firebase-tools@14 deploy --only hosting,functions:scout,firestore:rules --project "$PROJECT" --force --non-interactive
       - name: Remove old secret versions
