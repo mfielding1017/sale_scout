@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 const admin = require('firebase-admin');
 process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
 
@@ -14,6 +15,9 @@ admin.initializeApp({
   }),
 });
 app.use(cors());
+
+// New Sale Scout web app (price board UI). Served at /app so the API routes stay unchanged.
+app.use('/app', express.static(path.join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 3000;
 
@@ -60,6 +64,9 @@ app.get('/product', async (req, res) => {
 
 app.get('/search-deals', async (req, res) => {
   const q = req.query.q;
+  // any=1: the new app searches any product, not just Nike sneakers, so it
+  // skips the fixed $35/$350 price guards and filters outliers by median instead.
+  const anyProduct = req.query.any === '1';
 
   if (!q) {
     return res.status(400).json({
@@ -120,7 +127,7 @@ app.get('/search-deals', async (req, res) => {
       const suspiciousLowPrice = extractedPrice < 35 && confidence < 90;
       const suspiciousHighPrice = extractedPrice > 350 && confidence < 90;
 
-      if (suspiciousLowPrice || suspiciousHighPrice) continue;
+      if (!anyProduct && (suspiciousLowPrice || suspiciousHighPrice)) continue;
       if (confidence < 35) continue;
 
       const fallbackSearchLink =
@@ -202,7 +209,7 @@ app.get('/search-deals', async (req, res) => {
 
       const deal = {
         title,
-        price: Math.round(extractedPrice),
+        price: anyProduct ? Math.round(extractedPrice * 100) / 100 : Math.round(extractedPrice),
         source: displaySource,
         link:
           item.link ||
@@ -228,12 +235,21 @@ app.get('/search-deals', async (req, res) => {
       }
     }
 
-    const results = Object.values(retailerMap)
+    let results = Object.values(retailerMap)
       .sort((a, b) => {
         if (b.confidence !== a.confidence) return b.confidence - a.confidence;
         return a.price - b.price;
       })
-      .slice(0, 12);
+      .slice(0, anyProduct ? 20 : 12);
+
+    if (anyProduct && results.length >= 3) {
+      // Drop listings far from the typical price (accessories, bundles, wrong item).
+      const sorted = results.map((r) => r.price).sort((a, b) => a - b);
+      const median = sorted[Math.floor(sorted.length / 2)];
+      results = results.filter(
+        (r) => r.price >= median * 0.45 && r.price <= median * 2.2
+      );
+    }
 
     return res.json({
       query: q,
