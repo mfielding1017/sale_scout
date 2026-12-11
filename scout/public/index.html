@@ -227,6 +227,13 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
 .board .flag{font-size:12px;font-weight:700;color:var(--olive)}
 .board .up{font-size:12px;color:var(--soft)}
 .board .p{flex:none;white-space:nowrap}
+.fit{display:flex;gap:8px;align-items:center;margin:14px 0 6px;flex-wrap:wrap}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{min-height:44px;padding:0 12px;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--soft)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--od);color:var(--acc)}
+.fit .fld{flex:1 1 110px;height:44px}
+.sizenote{margin:4px 2px 0}
 .board li.brandrow{background:transparent;border-top:1px dashed var(--line)}
 .board li.brandrow .flag{color:var(--acc)}
 .others{margin:-4px 0 12px}
@@ -255,6 +262,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
     <div class="note" id="plow"></div>
     <ul class="board" id="board"></ul>
     <details class="others" id="others" hidden></details>
+    <div id="pfit"></div>
     <div class="tgt"><input class="fld" id="target" inputmode="decimal" placeholder="Target price (optional)" aria-label="Target price"><button class="btn" id="track" style="width:auto;padding:0 18px">Track it</button></div>
     <p class="note">Prices from Google Shopping. Tap a store to open it. Shipping and tax not included. Some store links are affiliate links: Sale Scout may earn a commission when you buy, at no extra cost to you.</p>
     <button class="btn ghost" id="untrack" hidden>Stop tracking</button>
@@ -307,6 +315,7 @@ const safeUrl=u=>/^https?:\/\//i.test(u||'')?u:'#';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const LIMIT=5;
 let popUnsub=null,popItems=[];
+let lastFit={g:'',size:''};
 let me=null,items=[],alerts=[],unread=0,cur=null,scanning=false,lastScan=0,unsub=null;
 let tt;function toast(h,ms=3600){$('toast').innerHTML='<span>'+h+'</span>';$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),ms)}
 
@@ -326,7 +335,7 @@ function bestTitle(deals,q){const top=[...deals].sort((a,b)=>((a.warn||[]).lengt
 // ---------- Firestore ----------
 const userDoc=()=>db.collection('users').doc(me.uid);
 function listen(){if(unsub)unsub();unsub=userDoc().onSnapshot(sn=>{const d=sn.data()||{};const prevAlerts=alerts.length;
-  items=d.scoutItems||[];alerts=d.scoutAlerts||[];unread=d.scoutUnread||0;lastScan=d.scoutLastScan||0;$('onlyTarget').checked=!!d.scoutOnlyTarget;showAll=!!d.scoutAllStores;$('majorOnly').checked=!showAll;
+  items=d.scoutItems||[];alerts=d.scoutAlerts||[];unread=d.scoutUnread||0;lastScan=d.scoutLastScan||0;$('onlyTarget').checked=!!d.scoutOnlyTarget;if(d.scoutFit)lastFit=d.scoutFit;showAll=!!d.scoutAllStores;$('majorOnly').checked=!showAll;
   if(prevAlerts&&alerts.length>prevAlerts&&!scanning)toast('<b>Price drop:</b>&nbsp;'+esc(alerts[0].name)+' now '+fmt(alerts[0].to));
   pushState(d);render()},e=>toast('Could not load your items: '+esc(e.message)))}
 async function save(extra){try{await userDoc().set({scoutItems:items,scoutCount:items.length,...(extra||{}),updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true})}catch(e){toast('Could not save: '+esc(e.message))}}
@@ -351,10 +360,10 @@ $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)}
 function show(v){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));if(v==='alerts'&&unread){unread=0;render();userDoc().set({scoutUnread:0},{merge:true}).catch(()=>{})}window.scrollTo(0,0)}
 
 // ---------- search ----------
-async function runSearch(text,token){if(!text.trim())return;$('go').disabled=true;$('status').hidden=false;
+async function runSearch(text,token,fit){if(!text.trim())return;$('go').disabled=true;$('status').hidden=false;
   const slow=setTimeout(()=>{$('status').textContent='Still checking stores…'},8000);
   $('status').textContent='Scouting every store for "'+text.trim().slice(0,60)+'"…';
-  try{const r=await lookup(text,token);openItem({id:'n'+Date.now(),...r,history:[{p:r.deals[0].price,t:Date.now()}],target:null},false)}
+  try{const r=await lookup(text,token);openItem({id:'n'+Date.now(),...r,fit:fit||null,history:[{p:r.deals[0].price,t:Date.now()}],target:null},false)}
   catch(e){toast(esc(e.message),5000)}
   finally{clearTimeout(slow);$('status').hidden=true;$('go').disabled=false}}
 $('go').onclick=()=>runSearch($('q').value);
@@ -367,9 +376,30 @@ let showAll=false; // Settings: "Only show major stores" off
 function row(s,i,b,isBest){return `<li class="${isBest?'win':''}"><a href="${esc(safeUrl(s.link))}" target="_blank" rel="noopener sponsored">
     <div><div class="st">${esc(s.source)}</div><div class="meta">${s.ship>0?'+'+fmt(s.ship)+' shipping · ':''}${s.resale?'<span style="color:var(--gold)">Resale marketplace, may be used</span> · ':s.sure===false?'<span style="color:var(--gold)">Possible match, check the listing</span> · ':s.warn&&s.warn.length?'<span style="color:var(--gold)">'+esc(s.warn[0])+'</span> · ':''}${esc(String(s.title||'').slice(0,70))}</div></div>
     <div class="p"><b class="money">${fmt(s.price)}</b><br>${isBest?'<span class="flag">Best price</span>':s.price>=b.price?`<span class="up money">+${fmt(s.price-b.price)}</span>`:`<span class="up money">${fmt(b.price-s.price)} less</span>`}</div></a></li>`}
+// ---------- sizes (shoes and clothes) ----------
+const APPAREL=/\b(nike|jordans?|adidas|yeezy|new balance|asics|hoka|on cloud|vans|converse|reebok|puma|ugg|crocs|birkenstock|skechers|brooks|saucony|timberland|dr\.? martens|sneakers?|shoes?|boots?|sandals?|slides?|cleats?|dunks?|air force|air max|jacket|hoodie|sweatshirt|shirt|tee|t-shirt|pants|jeans|leggings|shorts|dress|coat|parka|vest|sweater|joggers?|socks|lululemon|patagonia|north face|carhartt)\b/i;
+const isApparel=it=>APPAREL.test((it.query||'')+' '+(it.title||''));
+const GENDER_RE=/\b(men'?s?|women'?s?|womens|mens|kids'?|boys'?|girls'?|toddlers?|youth)\b/gi;
+const fitLabel=f=>f?[f.g?f.g+"'s":'',f.size||''].filter(Boolean).join(' '):'';
+function sizeNote(f){return `📏 ${f&&f.size?'Size '+esc(f.size)+' · ':''}Prices are for this item in general. Check your size is in stock before you buy.`}
+function renderFit(it){if(!isApparel(it)){$('pfit').innerHTML='';return}
+  const f=cur.fit=cur.fit||it.fit||{...lastFit};
+  $('pfit').innerHTML=`<div class="fit"><div class="seg" role="group" aria-label="Who it's for">${['Men','Women','Kids'].map(g=>`<button type="button" data-g="${g}" class="${f.g===g?'on':''}" aria-pressed="${f.g===g}">${g}'s</button>`).join('')}</div><input class="fld" id="fitsize" placeholder="Your size (optional)" value="${esc(f.size||'')}" aria-label="Your size" maxlength="12"></div><p class="note sizenote" id="sizenote">${sizeNote(f)}</p>`;
+  $('pfit').querySelector('.seg').onclick=e=>{const b=e.target.closest('[data-g]');if(b)pickGender(b.dataset.g===f.g?'':b.dataset.g)};
+  $('fitsize').onchange=()=>{f.size=$('fitsize').value.trim().slice(0,12);$('sizenote').innerHTML=sizeNote(f);saveFit()};
+  $('fitsize').oninput=()=>{$('sizenote').innerHTML=sizeNote({...f,size:$('fitsize').value.trim()})}}
+function saveFit(){lastFit={...cur.fit};userDoc().set({scoutFit:lastFit},{merge:true}).catch(()=>{});
+  const ex=items.find(x=>x.id===cur.id);if(ex){ex.fit={...cur.fit};save();render()}}
+// Men's/Women's/Kids' goes into the search (the size number doesn't: it pulls in single-size resale listings).
+async function pickGender(g){const f=cur.fit;f.g=g;const base=(cur.query||'').replace(GENDER_RE,' ').replace(/\s+/g,' ').trim();
+  const q=g?base+' '+(g==='Kids'?'kids':g.toLowerCase()+"'s"):base;saveFit();
+  const ex=items.find(x=>x.id===cur.id);
+  if(ex){ex.query=q;ex.token='';ex.fit={...f};await save();$('sheet').classList.remove('on');toast(`<b>Updated</b>&nbsp;to ${esc(fitLabel(f)||'any size')}. Prices refresh on the next scan, or tap Scan now.`);render();return}
+  $('sheet').classList.remove('on');runSearch(q,'',{...f})}
+
 const VERDICT={great:'Great deal',fair:'Fair price',wait:'Worth waiting'};
 function dealBadge(x){return x&&VERDICT[x.verdict]?`<div class="deal ${x.verdict}"><b>${VERDICT[x.verdict]}</b><span>${esc(x.reason)}</span></div>`:''}
-function openItem(it,saved){cur={...it,saved};const d=it.deals;
+function openItem(it,saved){cur={...it,saved,fit:it.fit?{...it.fit}:null};const d=it.deals;
   // Major stores first; everything else folds under "Other sellers" unless the user shows all.
   const known=d.some(x=>'major' in x);
   const majors=known?d.filter(x=>x.major&&x.sure!==false):d;
@@ -378,6 +408,7 @@ function openItem(it,saved){cur={...it,saved};const d=it.deals;
   $('pname').textContent=it.title;$('pcat').textContent=saved?'Tracked · last checked '+new Date(it.checked||it.history[it.history.length-1].t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):(/^\d{8,14}$/.test(it.query)?'Scanned barcode '+it.query:'Search: '+it.query);
   $('pbest').textContent=fmt(b.price);$('pwhere').innerHTML=`lowest at <em>${esc(b.source)}</em><br>${top.length} ${split?'major ':''}store${top.length>1?'s':''}${rest.length?` · ${rest.length} other seller${rest.length>1?'s':''}`:''}`;
   $('pdeal').innerHTML=dealBadge(it.deal);
+  renderFit(it);
   const h=it.history.map(x=>x.p);$('plow').textContent=h.length>1?`Tracked range ${fmt(Math.min(...h))} – ${fmt(Math.max(...h))} over ${h.length} checks.`:'Price history builds up with each scan.';
   let html=top.map((s,i)=>row(s,i,b,i===0)).join('');
   if(it.brandStore&&it.brandStore.link)html+=`<li class="brandrow"><a href="${esc(safeUrl(it.brandStore.link))}" target="_blank" rel="noopener"><div><div class="st">${esc(it.brandStore.name)}</div><div class="meta">Not listed on Google Shopping. Check the price on the brand's own site.</div></div><div class="p"><span class="flag">Check ›</span></div></a></li>`;
@@ -399,19 +430,19 @@ function draw(){const s=$('chart');if(!cur||!s.clientWidth)return;const W=s.clie
 const ro=new ResizeObserver(draw);ro.observe($('chart'));
 $('track').onclick=async()=>{const tv=parseFloat($('target').value.replace(/[^0-9.]/g,''))||null;const ex=items.find(x=>x.id===cur.id);
   if(ex)ex.target=tv;else{if(items.length>=LIMIT){toast('All 5 slots are full. Remove an item to track this one.');return}
-    items.push({id:cur.id,query:cur.query,deal:cur.deal||null,brandStore:cur.brandStore||null,token:cur.token||'',title:cur.title,image:cur.image,deals:cur.deals.slice(0,12),history:cur.history,start:cur.deals[0].price,target:tv,drop:0})}
+    items.push({id:cur.id,query:cur.query,fit:(isApparel(cur)&&cur.fit&&(cur.fit.g||cur.fit.size))?{...cur.fit}:null,deal:cur.deal||null,brandStore:cur.brandStore||null,token:cur.token||'',title:cur.title,image:cur.image,deals:cur.deals.slice(0,12),history:cur.history,start:cur.deals[0].price,target:tv,drop:0})}
   await save();$('sheet').classList.remove('on');toast(`<b>Tracking</b>&nbsp;${esc(cur.title)}${tv?' · target '+fmt(tv):''}`);render()};
 $('untrack').onclick=async()=>{items=items.filter(x=>x.id!==cur.id);await save();$('sheet').classList.remove('on');render()};
 
 // ---------- lists ----------
 const icon=it=>it.image?`<img src="${esc(safeUrl(it.image))}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:6px;background:#fff">`:esc((it.title||'?').replace(/[^A-Za-z0-9 ]/g,'').split(' ').filter(Boolean).slice(0,3).map(w=>w[0]).join('').toUpperCase());
-function card(it){const b=it.deals[0],hot=it.drop>0;return `<button class="item ${hot?'hot':''}" data-id="${esc(it.id)}"><span class="ic">${icon(it)}</span><span><span class="nm">${esc(it.title)}</span><br><span class="sub">${it.deal&&VERDICT[it.deal.verdict]?`<span class="vd ${it.deal.verdict}">${VERDICT[it.deal.verdict]}</span> `:''}${esc(b.source)} · ${it.deals.length} stores${it.target?' · target '+fmt(it.target):''}</span></span><span class="pr"><b class="money">${fmt(b.price)}</b>${hot?`<br><span class="drop money">−${fmt(it.drop)}</span>`:''}</span></button>`}
+function card(it){const b=it.deals[0],hot=it.drop>0;return `<button class="item ${hot?'hot':''}" data-id="${esc(it.id)}"><span class="ic">${icon(it)}</span><span><span class="nm">${esc(it.title)}</span><br><span class="sub">${it.fit&&fitLabel(it.fit)?`<b>${esc(fitLabel(it.fit))}</b> · `:''}${it.deal&&VERDICT[it.deal.verdict]?`<span class="vd ${it.deal.verdict}">${VERDICT[it.deal.verdict]}</span> `:''}${esc(b.source)} · ${it.deals.length} stores${it.target?' · target '+fmt(it.target):''}</span></span><span class="pr"><b class="money">${fmt(b.price)}</b>${hot?`<br><span class="drop money">−${fmt(it.drop)}</span>`:''}</span></button>`}
 function render(){
   $('slotbar').innerHTML=[0,1,2,3,4].map(i=>`<i class="${i<items.length?'f':''}"></i>`).join('');
   $('slotnote').textContent=`${items.length} of ${LIMIT} slots in use. Every tracked item is re-checked at every store twice a day, even with the app closed. Tap Scan to check right now.`+(lastScan?` Last scan ${new Date(lastScan).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.`:'');
   $('recentList').innerHTML=items.map(card).join('');
   $('trackedList').innerHTML=items.map(card).join('')+Array.from({length:LIMIT-items.length},()=>`<button class="empty" data-go="recon">Open slot · search to fill</button>`).join('');
-  $('alertList').innerHTML=alerts.length?alerts.map(a=>`<button class="item" data-id="${esc(a.id)}"><span class="ic" style="color:var(--gold)">↓</span><span><span class="nm">${esc(a.name)}</span><br><span class="sub">${esc(a.store)} dropped to ${fmt(a.to)} · ${esc(new Date(a.t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</span></span><span class="pr"><span class="drop money">−${fmt(a.from-a.to)}</span>${a.hit?'<br><span class="sub" style="color:var(--ok)">Hit target</span>':''}</span></button>`).join(''):`<div class="empty" style="height:110px">No drops yet. Sale Scout checks your items twice a day.</div>`;
+  $('alertList').innerHTML=alerts.length?alerts.map(a=>`<button class="item" data-id="${esc(a.id)}"><span class="ic" style="color:var(--gold)">↓</span><span><span class="nm">${esc(a.name)}</span><br><span class="sub">${esc(a.store)} dropped to ${fmt(a.to)}${a.size?' · check size '+esc(a.size)+' is in stock':''} · ${esc(new Date(a.t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</span></span><span class="pr"><span class="drop money">−${fmt(a.from-a.to)}</span>${a.hit?'<br><span class="sub" style="color:var(--ok)">Hit target</span>':''}</span></button>`).join(''):`<div class="empty" style="height:110px">No drops yet. Sale Scout checks your items twice a day.</div>`;
   $('bd').textContent=unread||'';if(typeof renderPopular==='function'&&popItems.length)renderPopular()}
 document.addEventListener('click',e=>{const it=e.target.closest('.item[data-id]');if(it){const x=items.find(i=>i.id===it.dataset.id);if(x)openItem(x,true);else toast('That item is no longer tracked.');return}
   const go=e.target.closest('[data-go]');if(go){show(go.dataset.go);$('q').focus()}});

@@ -23,7 +23,7 @@ function applyScan(items, fresh, { onlyTarget = false, now = Date.now() } = {}) 
     if (after < before - 0.009) {
       const hit = !!(it.target && after <= it.target);
       if (!onlyTarget || hit) {
-        alerts.push({ id: it.id, name: it.title, store: deals[0].source, link: deals[0].link || '', from: before, to: after, hit, t: now });
+        alerts.push({ id: it.id, name: it.title, store: deals[0].source, link: deals[0].link || '', from: before, to: after, hit, t: now, size: (it.fit && it.fit.size) || '' });
       }
     }
     return next;

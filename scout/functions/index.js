@@ -92,7 +92,7 @@ async function sendPush(uid, tokens, alerts) {
   const title = alerts.length > 1 ? `${alerts.length} price drops` : `Price drop: ${a.name}`;
   const body = alerts.length > 1
     ? alerts.map((x) => `${x.name}: $${x.to}`).join(' · ')
-    : `${a.store} now $${a.to} (was $${a.from})${a.hit ? ' · hit your target' : ''}`;
+    : `${a.store} now $${a.to} (was $${a.from})${a.hit ? ' · hit your target' : ''}${a.size ? `. Check size ${a.size} is in stock.` : ''}`;
   const res = await admin.messaging().sendEachForMulticast({
     tokens,
     notification: { title, body },
