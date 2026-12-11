@@ -10,7 +10,8 @@ gcloud config set project "$PROJECT" >/dev/null
 echo "1/4  Turning on the Google services the app needs..."
 gcloud services enable cloudfunctions.googleapis.com run.googleapis.com cloudbuild.googleapis.com \
   artifactregistry.googleapis.com cloudscheduler.googleapis.com secretmanager.googleapis.com \
-  eventarc.googleapis.com firebasehosting.googleapis.com firebaseextensions.googleapis.com >/dev/null
+  eventarc.googleapis.com firebasehosting.googleapis.com firebaseextensions.googleapis.com \
+  cloudbilling.googleapis.com cloudresourcemanager.googleapis.com iam.googleapis.com >/dev/null
 
 echo "2/4  Creating the robot account GitHub uses to publish..."
 gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || \

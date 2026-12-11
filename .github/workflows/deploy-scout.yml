@@ -24,6 +24,10 @@ jobs:
         run: |
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_SALE_SCOUT }}' > "$RUNNER_TEMP/sa.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - name: Make sure the Google services deploys need are on (no-op after the first run)
+        run: |
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+          gcloud services enable cloudbilling.googleapis.com cloudresourcemanager.googleapis.com iam.googleapis.com --project "$PROJECT" --quiet
       - name: Store the SerpAPI key as a Firebase secret
         env:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
