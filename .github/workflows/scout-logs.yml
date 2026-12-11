@@ -1,0 +1,13 @@
+# Manual: prints recent Sale Scout function logs (for troubleshooting).
+name: Sale Scout logs
+on: workflow_dispatch
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read function logs
+        run: |
+          echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_SALE_SCOUT }}' > "$RUNNER_TEMP/sa.json"
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+          gcloud logging read 'resource.type="cloud_run_revision" AND severity>=WARNING' --project sale-scout-ff2a5 --limit 30 --freshness 2h --format='value(timestamp,resource.labels.service_name,textPayload,jsonPayload.message,jsonPayload.err)' || true
+          rm -f "$RUNNER_TEMP/sa.json"
