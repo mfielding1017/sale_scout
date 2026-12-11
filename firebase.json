@@ -63,5 +63,8 @@
       "codebase": "scout",
       "runtime": "nodejs22"
     }
-  ]
+  ],
+  "firestore": {
+    "rules": "scout/firestore.rules"
+  }
 }

@@ -27,7 +27,7 @@ jobs:
       - name: Make sure the Google services deploys need are on (no-op after the first run)
         run: |
           gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
-          gcloud services enable cloudbilling.googleapis.com cloudresourcemanager.googleapis.com iam.googleapis.com --project "$PROJECT" --quiet
+          gcloud services enable cloudbilling.googleapis.com cloudresourcemanager.googleapis.com iam.googleapis.com firestore.googleapis.com firebaserules.googleapis.com --project "$PROJECT" --quiet
       - name: Store the SerpAPI key as a Firebase secret
         env:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
@@ -36,7 +36,7 @@ jobs:
             printf '%s' "$SERPAPI_KEY" | npx -y firebase-tools@14 functions:secrets:set SERPAPI_KEY --data-file=- --project "$PROJECT" --force --non-interactive
           fi
       - name: Deploy
-        run: npx -y firebase-tools@14 deploy --only hosting,functions:scout --project "$PROJECT" --force --non-interactive
+        run: npx -y firebase-tools@14 deploy --only hosting,functions:scout,firestore:rules --project "$PROJECT" --force --non-interactive
       - name: Remove old secret versions
         run: npx -y firebase-tools@14 functions:secrets:prune --project "$PROJECT" --force --non-interactive || true
       - name: Clean up

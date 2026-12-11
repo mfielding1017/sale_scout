@@ -21,6 +21,7 @@ The two communicate over plain HTTP GET requests. The client owns all state (in 
   - `scanNow` → `POST /api/scan`. Re-checks the caller's items.
   - `hourlyScan` — every 60 min, scans every user with `scoutCount > 0`, writes alerts, sends FCM push to `scoutTokens`.
   - `search.js` (scoring, ported from `sale_scout_api/server.js`) and `scan.js` (drop detection) are pure and testable without Firebase.
+- Firestore rules: `scout/firestore.rules` (owner-only `users/{uid}`), deployed by the workflow. The old test-mode rules expired 2026-06-20.
 - Data lives on the same `users/{uid}` doc as the old app, in separate fields: `scoutItems`, `scoutCount`, `scoutAlerts`, `scoutUnread`, `scoutOnlyTarget`, `scoutTokens`, `scoutLastScan`. Don't touch the old app's `trackedItems`/`alertHistory`.
 - Deploy: `.github/workflows/deploy-scout.yml` on push to `main` (paths `scout/**`, `firebase.json`). Needs GitHub secrets `FIREBASE_SERVICE_ACCOUNT_SALE_SCOUT` and `SERPAPI_KEY`; `scout/setup-cloudshell.sh` creates both. Project must be on the Blaze plan.
 
