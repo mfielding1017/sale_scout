@@ -34,7 +34,7 @@ The two communicate over plain HTTP GET requests. The client owns all state (in 
 - Walkthrough: 3-step intro for new users with no items (`users/{uid}.scoutOnboarded`).
 - Usage stats: `bump()` writes counters to `metrics/{YYYY-MM-DD}` (active users via `metrics/{day}/u/{uid}`); searches/barcodes/sharedIn counted in `search`, others via `POST /api/event` (`track`, `storeClick`, `share`, `open`, `signup`).
 - Owner: the `OWNER_EMAIL` secret (GitHub secret → Firebase secret, "none" until set) marks that account with an `owner` custom claim on its next app open. Owner sees Settings → "Owner: stats & feedback" (also `/#admin`). Rules: only `owner` can read `metrics` and `feedback`. Never hardcode the email: the repo is public.
-- Feedback: app writes `feedback/{id}`; `feedbackAlert` (Firestore trigger) pushes it to the owner's `scoutTokens`.
+- Feedback: `POST /api/feedback` saves `feedback/{id}` and pushes it to the owner's `scoutTokens`. (A Firestore-trigger version needed IAM changes the deploy account can't make, so avoid event triggers.)
 - Deal links: `POST /api/share {q,t,size}` snapshots the server's own (cached) results into `shares/{id}`; `/d/<id>` → `dealPage` renders a public page with link-preview tags, affiliate links and a "Track this price free" button carrying `?ref=<uid>`.
 - Invites: `?ref=<uid>` is kept in localStorage until signup; the `signup` event credits the inviter `scoutBonusSlots` (+1, max 5) once. Slot limit in the app is `5 + min(5, scoutBonusSlots)`. `scoutBonusSlots/scoutReferrals/scoutReferredBy/scoutJoined` are server-set only (rules).
 - Best Buy: `bestbuy.js` puts Best Buy's own API price on fresh lookups when the `BESTBUY_API_KEY` secret is set (else "none" = off).

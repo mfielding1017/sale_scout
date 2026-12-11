@@ -564,7 +564,7 @@ $('fbopen').onclick=()=>{$('fbtext').value='';$('fbmodal').hidden=false;setTimeo
 $('fbcancel').onclick=()=>{$('fbmodal').hidden=true};
 $('fbkind').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;fbKind=b.dataset.k;$('fbkind').querySelectorAll('button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})};
 $('fbsend').onclick=async()=>{const text=$('fbtext').value.trim();if(text.length<3){toast('Write a few words first.');return}$('fbsend').disabled=true;
-  try{await db.collection('feedback').add({uid:me.uid,email:me.email||'',kind:fbKind,text:text.slice(0,2000),at:Date.now(),ua:navigator.userAgent.slice(0,200)});$('fbmodal').hidden=true;toast('<b>Thanks!</b>&nbsp;Your feedback was sent.')}
+  try{await api('/api/feedback',{post:true,body:{kind:fbKind,text:text.slice(0,2000)}});$('fbmodal').hidden=true;toast('<b>Thanks!</b>&nbsp;Your feedback was sent.')}
   catch(x){toast('Could not send: '+esc(x.message))}finally{$('fbsend').disabled=false}};
 
 // ---------- owner dashboard ----------

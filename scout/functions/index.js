@@ -6,10 +6,9 @@
 //   event       POST /api/event          usage stats and invite credit (signed-in users)
 //   share       POST /api/share          makes a public deal link (signed-in users)
 //   dealPage    GET  /d/<id>             the public page behind a deal link
-//   feedbackAlert  on new feedback       pushes it to the owner's devices
+//   feedback    POST /api/feedback       saves a note and pushes it to the owner's devices
 const { onRequest } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { defineSecret } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
 const admin = require('firebase-admin');
@@ -296,24 +295,32 @@ exports.dealPage = onRequest({ maxInstances: 10, timeoutSeconds: 20 }, async (re
   res.send(dealPage(snap.data(), id));
 });
 
-// ---------- feedback: pushes each new note to the owner's devices ----------
-exports.feedbackAlert = onDocumentCreated({ document: 'feedback/{id}', secrets: [OWNER_EMAIL] }, async (event) => {
-  const f = event.data && event.data.data();
-  if (!f) return;
+// ---------- feedback: saves the note and pushes it to the owner's devices ----------
+exports.feedback = onRequest({ secrets: [OWNER_EMAIL], maxInstances: 5, timeoutSeconds: 20 }, async (req, res) => {
+  const user = await signedInUser(req);
+  if (!user) return res.status(401).json({ error: 'Sign in first.' });
+  const body = typeof req.body === 'object' && req.body ? req.body : {};
+  const text = String(body.text || '').trim().slice(0, 2000);
+  const kind = body.kind === 'idea' ? 'idea' : 'problem';
+  if (text.length < 3) return res.status(400).json({ error: 'Write a few words first.' });
+  await db.collection('feedback').add({ uid: user.uid, email: user.email || '', kind, text, at: Date.now(), ua: String(req.get('User-Agent') || '').slice(0, 200) });
   try {
     const email = String(OWNER_EMAIL.value() || '').trim();
-    if (!email || email === 'none') return;
-    const owner = await admin.auth().getUserByEmail(email);
-    const tokens = ((await db.collection('users').doc(owner.uid).get()).get('scoutTokens')) || [];
-    if (!tokens.length) return;
-    await admin.messaging().sendEachForMulticast({
-      tokens,
-      notification: { title: `Sale Scout ${f.kind === 'idea' ? 'idea' : 'feedback'}`, body: String(f.text || '').slice(0, 180) },
-      webpush: { fcmOptions: { link: APP_URL + '/#admin' } },
-    });
+    if (email && email !== 'none') {
+      const owner = await admin.auth().getUserByEmail(email);
+      const tokens = ((await db.collection('users').doc(owner.uid).get()).get('scoutTokens')) || [];
+      if (tokens.length) {
+        await admin.messaging().sendEachForMulticast({
+          tokens,
+          notification: { title: `Sale Scout ${kind === 'idea' ? 'idea' : 'feedback'}`, body: text.slice(0, 180) },
+          webpush: { fcmOptions: { link: APP_URL + '/#admin' } },
+        });
+      }
+    }
   } catch (e) {
     logger.warn('feedback push failed', { err: e.message });
   }
+  res.json({ ok: true });
 });
 
 exports.search = onRequest({ secrets: [SERPAPI_KEY, BESTBUY_API_KEY], maxInstances: 5, timeoutSeconds: 60 }, async (req, res) => {
