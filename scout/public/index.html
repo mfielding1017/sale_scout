@@ -160,6 +160,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
   </div>
   <button class="btn ghost" id="out">Sign out</button>
   <p class="note">Prices come from Google Shopping. Sale Scout re-checks your items twice a day, even when the app is closed.</p>
+  <p class="note">Some store links are affiliate links, so Sale Scout may earn a commission on purchases at no extra cost to you. As an Amazon Associate, Sale Scout earns from qualifying purchases.</p>
 </section>
 </main>
 
@@ -216,7 +217,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
     <div class="note" id="plow"></div>
     <ul class="board" id="board"></ul>
     <div class="tgt"><input class="fld" id="target" inputmode="decimal" placeholder="Target price (optional)" aria-label="Target price"><button class="btn" id="track" style="width:auto;padding:0 18px">Track it</button></div>
-    <p class="note">Prices from Google Shopping. Tap a store to open it. Shipping and tax not included.</p>
+    <p class="note">Prices from Google Shopping. Tap a store to open it. Shipping and tax not included. Some store links are affiliate links: Sale Scout may earn a commission when you buy, at no extra cost to you.</p>
     <button class="btn ghost" id="untrack" hidden>Stop tracking</button>
   </div>
 </div>
@@ -306,7 +307,7 @@ function openItem(it,saved){cur={...it,saved};const d=it.deals,b=d[0];
   $('pname').textContent=it.title;$('pcat').textContent=saved?'Tracked · last checked '+new Date(it.checked||it.history[it.history.length-1].t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Search: '+it.query;
   $('pbest').textContent=fmt(b.price);$('pwhere').innerHTML=`lowest at <em>${esc(b.source)}</em><br>${d.length} store${d.length>1?'s':''} found`;
   const h=it.history.map(x=>x.p);$('plow').textContent=h.length>1?`Tracked range ${fmt(Math.min(...h))} – ${fmt(Math.max(...h))} over ${h.length} checks.`:'Price history builds up with each scan.';
-  $('board').innerHTML=d.map((s,i)=>`<li class="${i===0?'win':''}"><a href="${esc(safeUrl(s.link))}" target="_blank" rel="noopener">
+  $('board').innerHTML=d.map((s,i)=>`<li class="${i===0?'win':''}"><a href="${esc(safeUrl(s.link))}" target="_blank" rel="noopener sponsored">
     <div><div class="st">${esc(s.source)}</div><div class="meta">${s.ship>0?'+'+fmt(s.ship)+' shipping · ':''}${esc(s.title.slice(0,70))}${s.warn&&s.warn.length?' · <span style="color:var(--gold)">'+esc(s.warn[0])+'</span>':''}</div></div>
     <div class="p"><b class="money">${fmt(s.price)}</b><br>${i===0?'<span class="flag">Best price</span>':`<span class="up money">+${fmt(s.price-b.price)}</span>`}</div></a></li>`).join('');
   $('target').value=it.target||'';$('track').textContent=saved?'Update':'Track it';$('untrack').hidden=!saved;

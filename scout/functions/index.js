@@ -11,6 +11,7 @@ const admin = require('firebase-admin');
 const crypto = require('crypto');
 const { lookupStores, queryFromUrl } = require('./search');
 const { applyScan, mergeIntoLatest } = require('./scan');
+const { tagDeals } = require('./affiliates');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -25,11 +26,12 @@ async function cachedSearch(query, token = '') {
   const ref = db.collection('searchCache').doc(crypto.createHash('sha1').update(q + '|' + token).digest('hex'));
   const snap = await ref.get();
   if (snap.exists && snap.get('v') === 2 && Date.now() - snap.get('at') < CACHE_MINUTES * 60000) {
-    return { deals: snap.get('deals'), token: snap.get('token') || '', title: snap.get('title') || '' };
+    return { deals: tagDeals(snap.get('deals')), token: snap.get('token') || '', title: snap.get('title') || '' };
   }
   const r = await lookupStores(q, SERPAPI_KEY.value(), { token });
+  // The cache keeps plain links; affiliate tags are added on the way out, so changing an ID applies at once.
   await ref.set({ v: 2, q, deals: r.deals, token: r.token || '', title: r.title || '', at: Date.now() });
-  return r;
+  return { ...r, deals: tagDeals(r.deals) };
 }
 
 async function signedInUser(req) {
