@@ -7,6 +7,7 @@
 //   share       POST /api/share          makes a public deal link (signed-in users)
 //   dealPage    GET  /d/<id>             the public page behind a deal link
 //   feedback    POST /api/feedback       saves a note and pushes it to the owner's devices
+//   list        POST /api/list           shared gift lists: create, join, leave, rename, delete
 const { onRequest } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
@@ -18,7 +19,7 @@ const { bestBuyDeal, mergeBestBuy } = require('./bestbuy');
 const { dealPage, notFoundPage } = require('./sharepage');
 const { toQuery } = require('./input');
 const { rateDeal } = require('./deal');
-const { applyScan, mergeIntoLatest } = require('./scan');
+const { applyScan, mergeIntoLatest, applyListScan, boughtOpen } = require('./scan');
 const { tagDeals } = require('./affiliates');
 
 admin.initializeApp();
@@ -71,8 +72,8 @@ async function cachedSearch(query, token = '') {
   // Keyed on the exact product when known, so everyone tracking it shares one search.
   const ref = db.collection('searchCache').doc(crypto.createHash('sha1').update(token ? 'tok|' + token : 'q|' + q).digest('hex'));
   const snap = await ref.get();
-  if (snap.exists && snap.get('v') === 3 && Date.now() - snap.get('at') < CACHE_MINUTES * 60000) {
-    return withRating({ deals: tagDeals(snap.get('deals')), token: snap.get('token') || '', title: snap.get('title') || '', brandStore: snap.get('brandStore') || null }, q);
+  if (snap.exists && snap.get('v') === 4 && Date.now() - snap.get('at') < CACHE_MINUTES * 60000) {
+    return withRating({ deals: tagDeals(snap.get('deals')), token: snap.get('token') || '', title: snap.get('title') || '', brandStore: snap.get('brandStore') || null, variants: snap.get('variants') || [] }, q);
   }
   const r = await lookupStores(q, SERPAPI_KEY.value(), { token });
   try {
@@ -82,7 +83,9 @@ async function cachedSearch(query, token = '') {
     logger.warn('best buy lookup failed', { err: e.message });
   }
   // The cache keeps plain links; affiliate tags are added on the way out, so changing an ID applies at once.
-  await ref.set({ v: 3, q, deals: r.deals, token: r.token || '', title: r.title || '', brandStore: r.brandStore || null, at: Date.now() });
+  // Only the size picker is kept from Google's variant lists (colors etc. aren't used).
+  r.variants = (r.variants || []).filter((g) => /size/i.test(g.title)).slice(0, 1);
+  await ref.set({ v: 4, q, deals: r.deals, token: r.token || '', title: r.title || '', brandStore: r.brandStore || null, variants: r.variants, at: Date.now() });
   try {
     await recordPrice(logRef(r.title, q), r.title, r.deals);
   } catch (e) {
@@ -101,13 +104,22 @@ async function signedInUser(req) {
   }
 }
 
+const money = (n) => '$' + (Math.round(n * 100) % 100 ? Number(n).toFixed(2) : Math.round(n));
+const shortDate = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+function alertText(a) {
+  if (a.kind === 'refund') return { title: `Money back: ${a.name}`, body: `${a.store} now ${money(a.to)}. You paid ${money(a.from)}: ask ${a.store} for the ${money(a.from - a.to)} difference by ${shortDate(a.until)}. Bring your receipt.` };
+  if (a.kind === 'cheaper') return { title: `Cheaper now: ${a.name}`, body: `${a.store} now ${money(a.to)}, you paid ${money(a.from)}. If the store won't refund the difference, you may be able to return it and buy again.` };
+  if (a.kind === 'size') return { title: `Size ${a.size} is back`, body: `Google Shopping shows ${a.name} in size ${a.size} again. Lowest price ${money(a.to)} at ${a.store}.` };
+  if (a.kind === 'list') return { title: `${a.list}: price drop`, body: `${a.name}: ${a.store} now ${money(a.to)} (was ${money(a.from)}).` };
+  const size = a.size ? (a.sizeOk === 'out' ? `. Google shows size ${a.size} out of stock right now.` : `. Check size ${a.size} is in stock.`) : '';
+  return { title: `Price drop: ${a.name}`, body: `${a.store} now ${money(a.to)} (was ${money(a.from)})${a.hit ? ' · hit your target' : ''}${size}` };
+}
+
 async function sendPush(uid, tokens, alerts) {
   if (!tokens || !tokens.length || !alerts.length) return;
-  const a = alerts[0];
-  const title = alerts.length > 1 ? `${alerts.length} price drops` : `Price drop: ${a.name}`;
-  const body = alerts.length > 1
-    ? alerts.map((x) => `${x.name}: $${x.to}`).join(' · ')
-    : `${a.store} now $${a.to} (was $${a.from})${a.hit ? ' · hit your target' : ''}${a.size ? `. Check size ${a.size} is in stock.` : ''}`;
+  const one = alertText(alerts[0]);
+  const title = alerts.length > 1 ? (alerts.every((x) => (x.kind || 'drop') === 'drop') ? `${alerts.length} price drops` : `${alerts.length} updates on Sale Scout`) : one.title;
+  const body = alerts.length > 1 ? alerts.map((x) => `${x.name}: ${money(x.to)}`).join(' · ') : one.body;
   const res = await admin.messaging().sendEachForMulticast({
     tokens,
     notification: { title, body },
@@ -127,28 +139,32 @@ async function scanUser(uid) {
   const items = data.scoutItems || [];
   if (!items.length) return { drops: 0 };
 
+  const now = Date.now();
   const fresh = {};
   const tokens = {};
   const ratings = {};
   const brands = {};
+  const variants = {};
   for (const it of items) {
+    if (it.bought && !boughtOpen(it, now)) continue; // price window closed: no need to search
     try {
       const r = await cachedSearch(it.query, it.token || '');
       fresh[it.id] = r.deals;
       if (r.token) tokens[it.id] = r.token;
       if (r.deal) ratings[it.id] = r.deal;
       if (r.brandStore) brands[it.id] = r.brandStore;
+      if (r.variants && r.variants.length) variants[it.id] = r.variants;
     } catch (e) {
       logger.warn('search failed', { uid, item: it.title, err: e.message });
     }
   }
-  const { items: scanned0, alerts } = applyScan(items, fresh, { onlyTarget: !!data.scoutOnlyTarget });
+  const { items: scanned0, alerts } = applyScan(items, fresh, { onlyTarget: !!data.scoutOnlyTarget, now, variants });
   const scanned = scanned0.map((i) => ({ ...i, ...(tokens[i.id] ? { token: tokens[i.id] } : {}), ...(ratings[i.id] ? { deal: ratings[i.id] } : {}), ...(brands[i.id] ? { brandStore: brands[i.id] } : {}) }));
 
   await db.runTransaction(async (tx) => {
     const latest = (await tx.get(ref)).data() || {};
     tx.update(ref, {
-      scoutItems: mergeIntoLatest(latest.scoutItems || [], scanned),
+      scoutItems: mergeIntoLatest(latest.scoutItems || [], scanned, now),
       scoutAlerts: [...alerts, ...(latest.scoutAlerts || [])].slice(0, 40),
       scoutUnread: (latest.scoutUnread || 0) + alerts.length,
       scoutLastScan: Date.now(),
@@ -333,7 +349,7 @@ exports.search = onRequest({ secrets: [SERPAPI_KEY, BESTBUY_API_KEY], maxInstanc
   if (!q) return res.status(400).json({ error: "Couldn't read that. Try typing the product name, like \"AirPods Pro 2\"." });
   try {
     const r = await cachedSearch(q, t);
-    res.json({ query: q, deals: r.deals, token: r.token || '', title: r.title || '', deal: r.deal || null, brandStore: r.brandStore || null });
+    res.json({ query: q, deals: r.deals, token: r.token || '', title: r.title || '', deal: r.deal || null, brandStore: r.brandStore || null, variants: r.variants || [] });
   } catch (e) {
     logger.error('search error', e);
     res.status(502).json({ error: 'Price search failed. Try again in a minute.' });
@@ -368,6 +384,132 @@ exports.hourlyScan = onSchedule(
         logger.error('user scan failed', { uid: doc.id, err: e.message });
       }
     }
+    try {
+      drops += await scanLists();
+    } catch (e) {
+      logger.error('list scan failed', { err: e.message });
+    }
     logger.info('hourly scan done', { users: users.size, drops });
   }
 );
+
+// ---------- shared gift lists ----------
+// lists/{id}: { name, owner, members: [uid], names: { uid: shown name }, items: [...], code }
+// Members add and remove items themselves (rules); joining, leaving and deleting go
+// through here so the invite code and member list stay server-controlled.
+// Claims ("I'll get this") live in lists/{id}/claims/{itemId}, hidden from whoever added the item.
+const MAX_OWNED_LISTS = 3;
+const MAX_LIST_MEMBERS = 12;
+const cleanName = (s) => String(s || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+const listNotice = (res, code, error) => res.status(code).json({ error });
+
+exports.list = onRequest({ maxInstances: 5, timeoutSeconds: 30 }, async (req, res) => {
+  const user = await signedInUser(req);
+  if (!user) return listNotice(res, 401, 'Sign in first.');
+  const body = typeof req.body === 'object' && req.body ? req.body : {};
+  const action = String(body.action || '');
+  const myName = cleanName(body.me) || cleanName(user.name) || 'Someone';
+  const id = /^[A-Za-z0-9_-]{6,20}$/.test(String(body.id || '')) ? String(body.id) : '';
+  const ref = id ? db.collection('lists').doc(id) : null;
+  try {
+    if (action === 'create') {
+      const name = cleanName(body.name) || 'Gift list';
+      const owned = await db.collection('lists').where('owner', '==', user.uid).count().get();
+      if (owned.data().count >= MAX_OWNED_LISTS) return listNotice(res, 400, `You can have up to ${MAX_OWNED_LISTS} lists. Delete one first.`);
+      const newId = crypto.randomBytes(8).toString('base64url');
+      const code = crypto.randomBytes(9).toString('base64url');
+      await db.collection('lists').doc(newId).set({ name, owner: user.uid, members: [user.uid], names: { [user.uid]: myName }, items: [], code, at: Date.now(), updatedAt: Date.now() });
+      await db.collection('users').doc(user.uid).set({ scoutName: myName }, { merge: true });
+      await bump(user.uid, 'listsMade');
+      return res.json({ id: newId, code });
+    }
+    if (!ref) return listNotice(res, 400, 'Which list?');
+    if (action === 'join') {
+      const code = String(body.code || '');
+      let name = '';
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists || !code || snap.get('code') !== code) throw Object.assign(new Error("This list link doesn't work anymore. Ask for a new one."), { status: 404 });
+        name = snap.get('name');
+        const members = snap.get('members') || [];
+        if (members.includes(user.uid)) return;
+        if (members.length >= MAX_LIST_MEMBERS) throw Object.assign(new Error('That list is full.'), { status: 400 });
+        tx.update(ref, { members: admin.firestore.FieldValue.arrayUnion(user.uid), [`names.${user.uid}`]: myName, updatedAt: Date.now() });
+      });
+      await db.collection('users').doc(user.uid).set({ scoutName: myName }, { merge: true });
+      bump(user.uid, 'listJoins');
+      return res.json({ id, name });
+    }
+    const snap = await ref.get();
+    if (!snap.exists || !(snap.get('members') || []).includes(user.uid)) return listNotice(res, 404, "That list isn't available.");
+    const isOwner = snap.get('owner') === user.uid;
+    if (action === 'leave') {
+      if (isOwner) return listNotice(res, 400, 'You made this list. Delete it instead.');
+      await ref.update({ members: admin.firestore.FieldValue.arrayRemove(user.uid), [`names.${user.uid}`]: admin.firestore.FieldValue.delete(), updatedAt: Date.now() });
+      return res.json({ ok: true });
+    }
+    if (action === 'rename') {
+      if (!isOwner) return listNotice(res, 403, 'Only the person who made the list can rename it.');
+      await ref.update({ name: cleanName(body.name) || snap.get('name'), updatedAt: Date.now() });
+      return res.json({ ok: true });
+    }
+    if (action === 'delete') {
+      if (!isOwner) return listNotice(res, 403, 'Only the person who made the list can delete it.');
+      const claims = await ref.collection('claims').get();
+      const batch = db.batch();
+      claims.docs.forEach((d) => batch.delete(d.ref));
+      batch.delete(ref);
+      await batch.commit();
+      return res.json({ ok: true });
+    }
+    return listNotice(res, 400, 'Unknown action.');
+  } catch (e) {
+    if (e.status) return listNotice(res, e.status, e.message);
+    logger.error('list error', e);
+    return listNotice(res, 500, 'Something went wrong. Try again.');
+  }
+});
+
+// Scheduled: re-check every list item and tell all members about drops.
+async function scanLists() {
+  const lists = await db.collection('lists').get();
+  let total = 0;
+  for (const doc of lists.docs) {
+    const L = doc.data();
+    const items = L.items || [];
+    if (!items.length) continue;
+    const fresh = {};
+    for (const it of items) {
+      try {
+        fresh[it.id] = (await cachedSearch(it.query, it.token || '')).deals;
+      } catch (e) {
+        logger.warn('list item search failed', { list: doc.id, err: e.message });
+      }
+    }
+    const { items: scanned, drops } = applyListScan(items, fresh);
+    const byId = Object.fromEntries(scanned.map((i) => [i.id, i]));
+    await db.runTransaction(async (tx) => {
+      const latest = (await tx.get(doc.ref)).data();
+      if (!latest) return;
+      tx.update(doc.ref, { items: (latest.items || []).map((i) => (byId[i.id] && byId[i.id].query === i.query ? byId[i.id] : i)), scannedAt: Date.now() });
+    });
+    if (!drops.length) continue;
+    total += drops.length;
+    const alerts = drops.map((d) => ({ ...d, kind: 'list', list: L.name, listId: doc.id, id: 'list:' + doc.id + ':' + d.id, hit: false, size: '' }));
+    for (const uid of L.members || []) {
+      try {
+        const uref = db.collection('users').doc(uid);
+        let tokens = [];
+        await db.runTransaction(async (tx) => {
+          const u = (await tx.get(uref)).data() || {};
+          tokens = u.scoutTokens || [];
+          tx.set(uref, { scoutAlerts: [...alerts, ...(u.scoutAlerts || [])].slice(0, 40), scoutUnread: (u.scoutUnread || 0) + alerts.length }, { merge: true });
+        });
+        await sendPush(uid, tokens, alerts);
+      } catch (e) {
+        logger.warn('list alert failed', { uid, err: e.message });
+      }
+    }
+  }
+  return total;
+}

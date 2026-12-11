@@ -463,4 +463,4 @@ function sortDeals(deals, productTitle = '') {
   return deals.sort((a, b) => tier(a) - tier(b) || a.price - b.price).slice(0, 20);
 }
 
-module.exports = { isResale, brandStore, isBarcode, searchShopping, productStores, lookupStores, queryFromUrl, smartMatchConfidence, isMajor, sortDeals };
+module.exports = { normalizeRetailerSource, isResale, brandStore, isBarcode, searchShopping, productStores, lookupStores, queryFromUrl, smartMatchConfidence, isMajor, sortDeals };

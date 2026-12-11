@@ -4,6 +4,9 @@ rules_version = '2';
 //   stats/*      the Popular list (product names and counts): any signed-in user can read
 //   feedback/*   written by the server (/api/feedback); only the app owner can read
 //   metrics/*    usage counts: only the app owner can read
+//   lists/{id}   shared gift lists: members read them and add/remove items; joining,
+//                leaving, renaming and deleting go through /api/list
+//   lists/{id}/claims/{itemId}  "I'll get this": hidden from whoever added the item
 //   everything else (searchCache, priceLog, shares) is server-only
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -26,6 +29,25 @@ service cloud.firestore {
     }
     match /metrics/{day} {
       allow read: if isOwner();
+    }
+    match /lists/{id} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow update: if signedIn() && request.auth.uid in resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'updatedAt'])
+        && request.resource.data.items is list
+        && request.resource.data.items.size() <= 15;
+
+      match /claims/{itemId} {
+        function inList() {
+          return signedIn() && request.auth.uid in get(/databases/$(database)/documents/lists/$(id)).data.members;
+        }
+        allow read: if inList() && (resource == null || resource.data.forUid != request.auth.uid);
+        allow create: if inList()
+          && request.resource.data.keys().hasOnly(['by', 'byName', 'forUid', 'at'])
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.forUid != request.auth.uid;
+        allow delete: if inList() && resource.data.by == request.auth.uid;
+      }
     }
   }
 }

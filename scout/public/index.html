@@ -146,6 +146,13 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
   <div id="trackedList"></div>
 </section>
 
+<section class="view" id="v-lists">
+  <h2>Gift lists</h2>
+  <p class="note" style="margin-top:-4px">Make a list with family or friends. Everyone adds what they want, Sale Scout watches the prices, and people can quietly mark what they're getting so gifts stay a surprise.</p>
+  <div id="listsList"></div>
+  <button class="btn" id="newlist" type="button">New gift list</button>
+</section>
+
 <section class="view" id="v-alerts">
   <h2>Price drop alerts</h2>
   <div id="alertList"></div>
@@ -207,6 +214,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
 <nav class="tabs" id="tabs" hidden>
   <button data-v="recon" class="on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="14" r="4"/><circle cx="17" cy="14" r="4"/><path d="M7 10V6h3l1 3M17 10V6h-3l-1 3"/></svg>Recon</button>
   <button data-v="tracked"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Tracked</button>
+  <button data-v="lists"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 9h18v4H3zM5 13v8h14v-8M12 9v12M12 9c-1.5-4-6-4-6-1.5S10 9 12 9c2 0 6 0 6-1.5S13.5 5 12 9"/></svg>Lists</button>
   <button data-v="alerts"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg>Alerts<span class="bd" id="bd"></span></button>
   <button data-v="settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</button>
 </nav>
@@ -271,17 +279,45 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
     <div class="note" id="pcat"></div>
     <div class="best"><b class="money" id="pbest"></b><span id="pwhere"></span></div>
     <div id="pdeal"></div>
+    <div id="pbought"></div>
     <div class="fig"><svg id="chart"></svg></div>
     <div class="note" id="plow"></div>
     <ul class="board" id="board"></ul>
     <details class="others" id="others" hidden></details>
+    <div id="pmatch"></div>
     <div id="pfit"></div>
-    <div class="tgt"><input class="fld" id="target" inputmode="decimal" placeholder="Target price (optional)" aria-label="Target price"><button class="btn" id="track" style="width:auto;padding:0 18px">Track it</button></div>
+    <div class="acts"><button class="btn ghost" id="boughtbtn" type="button">I bought this</button><button class="btn ghost" id="addlist" type="button">Add to a gift list</button></div>
+    <div class="tgt" id="tgtrow"><input class="fld" id="target" inputmode="decimal" placeholder="Target price (optional)" aria-label="Target price"><button class="btn" id="track" style="width:auto;padding:0 18px">Track it</button></div>
     <p class="note">Prices from Google Shopping. Tap a store to open it. Shipping and tax not included. Some store links are affiliate links: Sale Scout may earn a commission when you buy, at no extra cost to you.</p>
     <button class="btn ghost" id="untrack" hidden>Stop tracking</button>
   </div>
 </div>
 
+<style>
+.acts{display:flex;gap:10px;margin:12px 0 2px}.acts .btn{height:46px;font-size:14px}
+.bought{margin:8px 0;padding:12px 14px;border-radius:8px;border:1px solid var(--line);border-left:3px solid var(--ok);background:var(--card);display:grid;gap:4px;font-size:14px}
+.bought .claim{color:var(--ok);font:700 20px "Barlow Condensed";text-transform:uppercase;letter-spacing:.04em}
+.bought details summary{cursor:pointer;color:var(--acc);font-weight:600;min-height:32px;display:flex;align-items:center}
+.pm{margin:-2px 0 12px;padding:12px 14px;border-radius:8px;border:1px dashed var(--acc);display:grid;gap:6px;font-size:14px}
+.pm b{color:var(--acc)}.pm .btn{height:42px;font-size:14px}
+.pmproof{text-align:left}.pmproof small{color:var(--acc);font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.pmrow{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}
+.pmrow b{font:700 40px/1 "Barlow Condensed";color:var(--ok)}.pmrow s{font:700 24px "Barlow Condensed";color:var(--soft)}
+.lbl{display:grid;gap:6px;font-size:14px;color:var(--soft)}
+.lbl.inl{display:flex;justify-content:space-between;align-items:center}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+select.fld{appearance:auto}
+.gitem{display:flex;gap:12px;align-items:center;padding:12px;border-radius:8px;background:var(--card);border:1px solid var(--line);margin-bottom:10px}
+.gitem .ic{flex:0 0 48px;height:48px;border-radius:6px;background:var(--od);display:grid;place-items:center;color:var(--acc);font:700 17px "Barlow Condensed"}
+.gitem .mid{flex:1;min-width:0}.gitem .nm{font-weight:600;line-height:1.2;text-align:left}
+.gitem .sub{color:var(--soft);font-size:13px}
+.gitem .pr{text-align:right;flex:none}.gitem .pr b{font:700 20px "Barlow Condensed"}
+.claimbtn{margin-top:6px;min-height:34px;padding:0 10px;border-radius:6px;border:1px solid var(--acc);color:var(--acc);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.claimbtn.mine{background:var(--ok);border-color:var(--ok);color:var(--onAcc)}
+.claimed{display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:var(--gold)}
+.lbar{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}.lbar .btn{flex:1 1 30%;height:42px;font-size:13px}
+.vd.size{background:var(--red)}
+</style>
 <style>
 .toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-140%);width:min(440px,92vw);background:var(--card);border:1px solid var(--gold);color:var(--ink);border-radius:8px;padding:12px 14px;display:flex;gap:10px;align-items:center;z-index:40;transition:transform .35s;pointer-events:none;box-shadow:0 12px 30px rgba(0,0,0,.4)}
 .toast.on{transform:translate(-50%,0)}
@@ -350,6 +386,46 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
     <button class="btn ghost" id="admclose" type="button">Close</button>
   </div>
 </div>
+<div class="modal" id="boughtmodal" hidden role="dialog" aria-modal="true" aria-label="I bought this">
+  <div class="mbox">
+    <h3>I bought this</h3>
+    <p class="note" style="margin:0">Some stores refund the difference if their own price drops soon after you buy. Sale Scout watches it and tells you when to ask.</p>
+    <label class="lbl">Where did you buy it?<select class="fld" id="bstore"></select></label>
+    <input class="fld" id="bother" placeholder="Store name" maxlength="40" hidden aria-label="Store name">
+    <div class="two"><label class="lbl">Price you paid<input class="fld" id="bpaid" inputmode="decimal" placeholder="$"></label><label class="lbl">Date<input class="fld" id="bdate" type="date"></label></div>
+    <label class="lbl inl" id="bmemrow" hidden>My Best Buy Plus or Total member<input type="checkbox" class="tg" id="bmem"></label>
+    <label class="lbl" id="bdaysrow" hidden>Days the store gives for price adjustments (check its website)<input class="fld" id="bdays" inputmode="numeric" placeholder="e.g. 14, or leave blank"></label>
+    <p class="note" id="bpolicy" style="margin:0"></p>
+    <div class="row"><button class="btn ghost" id="bcancel" type="button" style="flex:0 0 110px">Cancel</button><button class="btn" id="bsave" type="button">Watch the price</button></div>
+  </div>
+</div>
+<div class="modal" id="pmmodal" hidden role="dialog" aria-modal="true" aria-label="Price match proof">
+  <div class="mbox pmproof" id="pmbox"></div>
+</div>
+<div class="modal" id="newlistmodal" hidden role="dialog" aria-modal="true" aria-label="New gift list">
+  <div class="mbox">
+    <h3 id="nltitle">New gift list</h3>
+    <label class="lbl" id="nlnamerow">List name<input class="fld" id="nlname" maxlength="30" placeholder="e.g. Family Christmas"></label>
+    <label class="lbl">Your name (the people on the list see this)<input class="fld" id="nlme" maxlength="30" placeholder="e.g. Mike"></label>
+    <p class="note" id="nlnote" style="margin:0"></p>
+    <div class="row"><button class="btn ghost" id="nlcancel" type="button" style="flex:0 0 110px">Cancel</button><button class="btn" id="nlgo" type="button">Create</button></div>
+  </div>
+</div>
+<div class="modal" id="pickmodal" hidden role="dialog" aria-modal="true" aria-label="Pick a list">
+  <div class="mbox"><h3>Add to which list?</h3><div id="picklist" style="display:grid;gap:8px"></div><button class="btn ghost" id="pickcancel" type="button">Cancel</button></div>
+</div>
+<div class="sheet" id="lsheet" role="dialog" aria-modal="true" aria-labelledby="lname">
+  <div class="pane">
+    <div class="grab"></div>
+    <button class="x" id="lclose" aria-label="Close">×</button>
+    <h3 id="lname"></h3>
+    <div class="note" id="lmembers"></div>
+    <div class="lbar"><button class="btn" id="linvite" type="button">Invite people</button><button class="btn ghost" id="ladd" type="button">Add something</button><button class="btn ghost" id="lmore" type="button">Rename</button></div>
+    <div id="litems"></div>
+    <p class="note">Sale Scout re-checks every item on the list twice a day and tells everyone on the list when a price drops. When you tap <b>I'll get this</b>, everyone else sees it's taken, but the person who added it doesn't.</p>
+    <button class="btn ghost" id="lleave" type="button"></button>
+  </div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 </div>
 
@@ -386,7 +462,7 @@ async function lookup(input,token){
   const r=await api('/api/search?q='+encodeURIComponent(input.trim())+(token?'&t='+encodeURIComponent(token):''));
   const deals=r.deals||[];
   if(!deals.length)throw new Error('No store prices found for that. Try brand + model, like "Sony WH-1000XM5".');
-  return{query:r.query,deal:r.deal||null,brandStore:r.brandStore||null,token:r.token||'',title:(r.title&&r.title.length<100)?r.title:bestTitle(deals,r.query),image:(deals.find(d=>d.thumbnail)||{}).thumbnail||'',deals}}
+  return{query:r.query,variants:r.variants||[],deal:r.deal||null,brandStore:r.brandStore||null,token:r.token||'',title:(r.title&&r.title.length<100)?r.title:bestTitle(deals,r.query),image:(deals.find(d=>d.thumbnail)||{}).thumbnail||'',deals}}
 function bestTitle(deals,q){const top=[...deals].sort((a,b)=>((a.warn||[]).length-(b.warn||[]).length)||(b.sure-a.sure)||b.confidence-a.confidence)[0];return top&&top.title.length<90?top.title:q}
 
 // ---------- Firestore ----------
@@ -409,7 +485,7 @@ $('signin').onclick=async()=>{const e=$('email').value.trim(),p=$('pw').value;$(
   finally{$('signin').disabled=false}};
 $('pw').onkeydown=e=>{if(e.key==='Enter')$('signin').click()};
 $('forgot').onclick=async()=>{const e=$('email').value.trim();if(!e){$('err').textContent='Type your email first, then tap Forgot password.';return}try{await auth.sendPasswordResetEmail(e);$('err').textContent='Reset link sent to '+e}catch(x){$('err').textContent=x.message}};
-auth.onAuthStateChanged(async u=>{me=u;const on=!!u;$('login').style.display=on?'none':'flex';['top','main','tabs'].forEach(i=>$(i).hidden=!on);if(on){$('who').textContent=u.email;listen();listenPopular();setTimeout(runShared,400)}else if(unsub){unsub();unsub=null}});
+auth.onAuthStateChanged(async u=>{me=u;const on=!!u;$('login').style.display=on?'none':'flex';['top','main','tabs'].forEach(i=>$(i).hidden=!on);if(on){$('who').textContent=u.email;listen();listenPopular();setTimeout(runShared,400)}else{if(unsub){unsub();unsub=null}if(listUnsub){listUnsub();listUnsub=null;lists=[]}}});
 $('out').onclick=()=>auth.signOut();
 
 // ---------- tabs ----------
@@ -438,7 +514,17 @@ const APPAREL=/\b(nike|jordans?|adidas|yeezy|new balance|asics|hoka|on cloud|van
 const isApparel=it=>APPAREL.test((it.query||'')+' '+(it.title||''));
 const GENDER_RE=/\b(men'?s?|women'?s?|womens|mens|kids'?|boys'?|girls'?|toddlers?|youth)\b/gi;
 const fitLabel=f=>f?[f.g?f.g+"'s":'',f.size||''].filter(Boolean).join(' '):'';
-function sizeNote(f){return `📏 ${f&&f.size?'Size '+esc(f.size)+' · ':''}Prices are for this item in general. Check your size is in stock before you buy.`}
+function sizeNote(f){const st=sizeNow(f);
+  if(st==='out')return `⚠️ Google Shopping shows size ${esc(f.size)} out of stock everywhere right now. Track it and Sale Scout will tell you when it's back.`;
+  if(st==='in')return `✓ Google Shopping shows size ${esc(f.size)} in stock at some store. Prices are for the item in general, so check the store you pick has it.`;
+  return `📏 ${f&&f.size?'Size '+esc(f.size)+' · ':''}Prices are for this item in general. Check your size is in stock before you buy.`}
+// Google's size picker: 'in', 'out' or '' (can't tell). Same rules as the server's sizeStatus().
+const normSize=s=>String(s||'').toLowerCase().replace(/\b(size|us)\b/g,'').replace(/\s+/g,'').replace(/^(\d+)\.0$/,'$1');
+function sizeStatus(variants,fit){if(!fit||!fit.size)return'';const g=(variants||[]).find(v=>/size/i.test(v.title||''));const want=normSize(fit.size);if(!g||!want)return'';
+  const pre=fit.g==='Women'?'w':fit.g==='Men'?'m':'',hits=[];
+  for(const it of g.items||[]){if(/\bany\b/i.test(it.name))continue;for(const part of String(it.name).split('/')){const m=part.trim().match(/^(men'?s|women'?s|m|w)\.?\s+(.+)$/i);const p=m?m[1][0].toLowerCase():'';if(normSize(m?m[2]:part)===want&&(!p||!pre||p===pre)){hits.push(it.available!==false);break}}}
+  if(!hits.length)return'';if(hits.every(Boolean))return'in';if(hits.every(x=>!x))return'out';return''}
+function sizeNow(f){if(!f||!f.size||!cur)return'';if(cur.variants&&cur.variants.length)return sizeStatus(cur.variants,f);const ex=items.find(x=>x.id===cur.id);return ex&&ex.fit&&ex.fit.size===f.size?(ex.sizeOk||''):''}
 function renderFit(it){if(!isApparel(it)){$('pfit').innerHTML='';return}
   const f=cur.fit=cur.fit||it.fit||{...lastFit};
   $('pfit').innerHTML=`<div class="fit"><div class="seg" role="group" aria-label="Who it's for">${['Men','Women','Kids'].map(g=>`<button type="button" data-g="${g}" class="${f.g===g?'on':''}" aria-pressed="${f.g===g}">${g}'s</button>`).join('')}</div><input class="fld" id="fitsize" placeholder="Your size (optional)" value="${esc(f.size||'')}" aria-label="Your size" maxlength="12"></div><p class="note sizenote" id="sizenote">${sizeNote(f)}</p>`;
@@ -465,6 +551,9 @@ function openItem(it,saved){cur={...it,saved,fit:it.fit?{...it.fit}:null};const 
   $('pname').textContent=it.title;$('pcat').textContent=saved?'Tracked · last checked '+new Date(it.checked||it.history[it.history.length-1].t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):(/^\d{8,14}$/.test(it.query)?'Scanned barcode '+it.query:'Search: '+it.query);
   $('pbest').textContent=fmt(b.price);$('pwhere').innerHTML=`lowest at <em>${esc(b.source)}</em><br>${top.length} ${split?'major ':''}store${top.length>1?'s':''}${rest.length?` · ${rest.length} other seller${rest.length>1?'s':''}`:''}`;
   $('pdeal').innerHTML=dealBadge(it.deal);
+  $('pbought').innerHTML=it.bought?boughtBlock(it):'';
+  $('pmatch').innerHTML=saved&&it.bought?'':matchCard(d);
+  $('boughtbtn').hidden=!!it.bought;
   renderFit(it);
   const h=it.history.map(x=>x.p);$('plow').textContent=h.length>1?`Tracked range ${fmt(Math.min(...h))} – ${fmt(Math.max(...h))} over ${h.length} checks.`:'Price history builds up with each scan.';
   let html=top.map((s,i)=>row(s,i,b,i===0)).join('');
@@ -475,6 +564,7 @@ function openItem(it,saved){cur={...it,saved,fit:it.fit?{...it.fit}:null};const 
     $('others').hidden=false;$('others').open=false}
   else{$('others').hidden=true;$('others').innerHTML=''}
   $('target').value=it.target||'';$('track').textContent=saved?'Update':'Track it';$('untrack').hidden=!saved;
+  $('tgtrow').hidden=!!it.bought;$('untrack').textContent=it.bought?'Stop watching':'Stop tracking';
   $('sheet').classList.add('on');requestAnimationFrame(draw)}
 $('close').onclick=()=>$('sheet').classList.remove('on');
 $('sheet').onclick=e=>{if(e.target.id==='sheet')$('sheet').classList.remove('on')};
@@ -486,22 +576,24 @@ function draw(){const s=$('chart');if(!cur||!s.clientWidth)return;const W=s.clie
   s.innerHTML=`<path d="${d} L${l[0]} ${H-16} L${pad} ${H-16}Z" fill="var(--ok)" opacity=".12"/><path d="${d}" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${l[0]}" cy="${l[1]}" r="5" fill="var(--gold)"/><text x="${pad}" y="${H-2}" fill="var(--soft)" font-size="12">First check</text><text x="${W-pad}" y="${H-2}" fill="var(--soft)" font-size="12" text-anchor="end">Latest</text>`}
 const ro=new ResizeObserver(draw);ro.observe($('chart'));
 $('track').onclick=async()=>{const tv=parseFloat($('target').value.replace(/[^0-9.]/g,''))||null;const ex=items.find(x=>x.id===cur.id);
-  if(ex)ex.target=tv;else{if(items.length>=limit()){toast(`All ${limit()} slots are full. Remove an item, or invite a friend for an extra slot.`);return}
-    items.push({id:cur.id,query:cur.query,fit:(isApparel(cur)&&cur.fit&&(cur.fit.g||cur.fit.size))?{...cur.fit}:null,deal:cur.deal||null,brandStore:cur.brandStore||null,token:cur.token||'',title:cur.title,image:cur.image,deals:cur.deals.slice(0,12),history:cur.history,start:cur.deals[0].price,target:tv,drop:0})}
+  if(ex)ex.target=tv;else{if(slotsUsed()>=limit()){toast(`All ${limit()} slots are full. Remove an item, or invite a friend for an extra slot.`);return}
+    items.push({id:cur.id,query:cur.query,fit:(isApparel(cur)&&cur.fit&&(cur.fit.g||cur.fit.size))?{...cur.fit}:null,deal:cur.deal||null,brandStore:cur.brandStore||null,token:cur.token||'',title:cur.title,image:cur.image,deals:cur.deals.slice(0,12),history:cur.history,start:cur.deals[0].price,target:tv,drop:0,...(cur.fit&&cur.fit.size&&sizeNow(cur.fit)?{sizeOk:sizeNow(cur.fit)}:{})})}
   await save();$('sheet').classList.remove('on');ev('track');toast(`<b>Tracking</b>&nbsp;${esc(cur.title)}${tv?' · target '+fmt(tv):''}`);render()};
 $('untrack').onclick=async()=>{items=items.filter(x=>x.id!==cur.id);await save();$('sheet').classList.remove('on');render()};
 
 // ---------- lists ----------
 const icon=it=>it.image?`<img src="${esc(safeUrl(it.image))}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:6px;background:#fff">`:esc((it.title||'?').replace(/[^A-Za-z0-9 ]/g,'').split(' ').filter(Boolean).slice(0,3).map(w=>w[0]).join('').toUpperCase());
-function card(it){const b=it.deals[0],hot=it.drop>0;return `<button class="item ${hot?'hot':''}" data-id="${esc(it.id)}"><span class="ic">${icon(it)}</span><span><span class="nm">${esc(it.title)}</span><br><span class="sub">${it.fit&&fitLabel(it.fit)?`<b>${esc(fitLabel(it.fit))}</b> · `:''}${it.deal&&VERDICT[it.deal.verdict]?`<span class="vd ${it.deal.verdict}">${VERDICT[it.deal.verdict]}</span> `:''}${esc(b.source)} · ${it.deals.length} stores${it.target?' · target '+fmt(it.target):''}</span></span><span class="pr"><b class="money">${fmt(b.price)}</b>${hot?`<br><span class="drop money">−${fmt(it.drop)}</span>`:''}</span></button>`}
+function card(it){if(it.bought)return boughtCard(it);const b=it.deals[0],hot=it.drop>0;return `<button class="item ${hot?'hot':''}" data-id="${esc(it.id)}"><span class="ic">${icon(it)}</span><span><span class="nm">${esc(it.title)}</span><br><span class="sub">${it.fit&&fitLabel(it.fit)?`<b>${esc(fitLabel(it.fit))}</b> · `:''}${it.fit&&it.fit.size&&it.sizeOk==='out'?'<span class="vd size">Size out</span> ':''}${it.deal&&VERDICT[it.deal.verdict]?`<span class="vd ${it.deal.verdict}">${VERDICT[it.deal.verdict]}</span> `:''}${esc(b.source)} · ${it.deals.length} stores${it.target?' · target '+fmt(it.target):''}</span></span><span class="pr"><b class="money">${fmt(b.price)}</b>${hot?`<br><span class="drop money">−${fmt(it.drop)}</span>`:''}</span></button>`}
 function render(){
-  $('slotbar').innerHTML=Array.from({length:limit()},(_,i)=>i).map(i=>`<i class="${i<items.length?'f':''}"></i>`).join('');
-  $('slotnote').textContent=`${items.length} of ${limit()} slots in use. Every tracked item is re-checked at every store twice a day, even with the app closed. Tap Scan to check right now.`+(lastScan?` Last scan ${new Date(lastScan).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.`:'');
+  const used=slotsUsed();
+  $('slotbar').innerHTML=Array.from({length:limit()},(_,i)=>i).map(i=>`<i class="${i<used?'f':''}"></i>`).join('');
+  $('slotnote').textContent=`${used} of ${limit()} slots in use.${items.length>used?' Items you bought don\'t use a slot.':''} Every tracked item is re-checked at every store twice a day, even with the app closed. Tap Scan to check right now.`+(lastScan?` Last scan ${new Date(lastScan).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.`:'');
   $('recentList').innerHTML=items.map(card).join('');
-  $('trackedList').innerHTML=items.map(card).join('')+Array.from({length:Math.max(0,limit()-items.length)},()=>`<button class="empty" data-go="recon">Open slot · search to fill</button>`).join('');
-  $('alertList').innerHTML=alerts.length?alerts.map(a=>`<button class="item" data-id="${esc(a.id)}"><span class="ic" style="color:var(--gold)">↓</span><span><span class="nm">${esc(a.name)}</span><br><span class="sub">${esc(a.store)} dropped to ${fmt(a.to)}${a.size?' · check size '+esc(a.size)+' is in stock':''} · ${esc(new Date(a.t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</span></span><span class="pr"><span class="drop money">−${fmt(a.from-a.to)}</span>${a.hit?'<br><span class="sub" style="color:var(--ok)">Hit target</span>':''}</span></button>`).join(''):`<div class="empty" style="height:110px">No drops yet. Sale Scout checks your items twice a day.</div>`;
-  $('bd').textContent=unread||'';if(typeof renderPopular==='function'&&popItems.length)renderPopular()}
-document.addEventListener('click',e=>{const it=e.target.closest('.item[data-id]');if(it){const x=items.find(i=>i.id===it.dataset.id);if(x)openItem(x,true);else toast('That item is no longer tracked.');return}
+  $('trackedList').innerHTML=items.map(card).join('')+Array.from({length:Math.max(0,limit()-used)},()=>`<button class="empty" data-go="recon">Open slot · search to fill</button>`).join('');
+  $('alertList').innerHTML=alerts.length?alerts.map(alertRow).join(''):`<div class="empty" style="height:110px">No drops yet. Sale Scout checks your items twice a day.</div>`;
+  $('bd').textContent=unread||'';renderLists();if(typeof renderPopular==='function'&&popItems.length)renderPopular()}
+document.addEventListener('click',e=>{const la=e.target.closest('[data-list]');if(la){openList(la.dataset.list);return}
+  const it=e.target.closest('.item[data-id]');if(it){const x=items.find(i=>i.id===it.dataset.id);if(x)openItem(x,true);else toast('That item is no longer tracked.');return}
   const go=e.target.closest('[data-go]');if(go){show(go.dataset.go);$('q').focus()}});
 
 // ---------- scanning (runs on the server; this button just asks for one now) ----------
@@ -550,6 +642,8 @@ let firstLoadDone=false,introStep=0;
 async function checkOwner(){try{const t=await me.getIdTokenResult(true);isOwner=!!t.claims.owner}catch(e){isOwner=false}$('ownerrow').hidden=!isOwner;if(isOwner&&location.hash==='#admin')openAdmin()}
 function afterFirstLoad(d){if(firstLoadDone)return;firstLoadDone=true;ev('open').then(checkOwner);
   if(!d.scoutJoined)api('/api/event',{post:true,body:{type:'signup',ref:pendingRef||''}}).then(r=>{try{localStorage.removeItem('ss-ref')}catch(e){}if(r&&r.credited)toast('<b>Welcome!</b>&nbsp;Your friend just earned an extra slot.')}).catch(()=>{});
+  myName=d.scoutName||'';listenLists();
+  if(pendingList){openJoin();return}
   if(!d.scoutOnboarded&&!(d.scoutItems||[]).length)openIntro()}
 function openIntro(){introStep=0;showStep();$('introChips').innerHTML=['AirPods Pro 3','Stanley Quencher 40 oz','Ninja air fryer','Nike Air Force 1'].map(c=>`<button class="chip" type="button">${esc(c)}</button>`).join('');$('intro').hidden=false}
 function showStep(){document.querySelectorAll('#intro .step').forEach((x,i)=>x.classList.toggle('on',i===introStep));document.querySelectorAll('#introDots i').forEach((x,i)=>x.classList.toggle('on',i===introStep));$('introNext').textContent=introStep===2?'Start scouting':'Next'}
@@ -610,10 +704,188 @@ $('scanfile').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.tar
   catch(x){$('scanmsg').textContent='Couldn\'t find a barcode in that photo. Get closer, keep it flat, and use good light.'}};
 
 // ---------- shared links (?q= from the iPhone shortcut, title/text/url from Android's Share menu) ----------
+let pendingList=(()=>{try{const p=new URLSearchParams(location.search).get('list');if(p&&/^[A-Za-z0-9_-]{6,20}\.[A-Za-z0-9_-]{6,20}$/.test(p)){try{localStorage.setItem('ss-list',p)}catch(e){}history.replaceState(null,'',location.pathname+location.hash+(location.search.includes('ref=')?'?ref='+new URLSearchParams(location.search).get('ref'):''));return p}return localStorage.getItem('ss-list')||''}catch(e){return''}})();
+if(pendingList)$('err').textContent='Sign in or create an account to join the gift list.';
 let pendingRef=(()=>{try{const p=new URLSearchParams(location.search);const r=p.get('ref');if(r&&/^[A-Za-z0-9]{20,40}$/.test(r)){try{localStorage.setItem('ss-ref',r)}catch(e){}return r}try{return localStorage.getItem('ss-ref')||''}catch(e){return''}}catch(e){return''}})();
 let shared=(()=>{try{const p=new URLSearchParams(location.search);const v=[p.get('q'),p.get('title'),p.get('text'),p.get('url')].filter(Boolean).join(' ').trim();if(v||p.get('ref'))history.replaceState(null,'',location.pathname+location.hash);return v.slice(0,1000)}catch(e){return''}})();
 if(shared&&!me)$('err').textContent='Sign in to see prices for what you shared.';
 function runShared(){if(!shared||!me)return;const v=shared;shared='';show('recon');$('q').value=v.slice(0,200);runSearch(v)}
+
+// ---------- "I bought this": watch for a price adjustment ----------
+// Store policies as Sale Scout found them in Dec 2026. days: how long after buying the store refunds
+// its own lower price (0 = it doesn't). Policies change, so the app always says to confirm.
+const POLICY={
+  target:{name:'Target',days:14,how:"Ask at Guest Services or in Target.com chat with your receipt or order number. It covers Target's own lower price (in store, on Target.com, or a Target Circle deal)."},
+  bestbuy:{name:'Best Buy',days:15,member:60,how:"Ask at Customer Service or in Best Buy chat with your receipt. It covers Best Buy's own lower price during your return period: 15 days for most people, 60 for My Best Buy Plus and Total members."},
+  costco:{name:'Costco',days:30,how:'For Costco.com orders, use the price adjustment form on Costco.com. For in-store purchases, go to the membership counter.'},
+  kohls:{name:"Kohl's",days:14,how:"Ask at a register or Kohl's customer service with your receipt."},
+  macys:{name:"Macy's",days:10,how:"Ask in Macy's chat or at a register with your receipt."},
+  apple:{name:'Apple',days:14,how:'Contact Apple (a store or Apple Support) with your order number.'},
+  walmart:{name:'Walmart',days:0},
+  amazon:{name:'Amazon',days:0},
+};
+const DAY=86400000;
+const STORE_KEYS=['target','bestbuy','costco','kohls','macys','walmart','amazon','homedepot','lowes','crutchfield','dell','dicks','bjs','samsclub','apple'];
+function skey(s){const c=String(s||'').toLowerCase().replace(/\.com/g,'').replace(/[^a-z0-9]/g,'');if(c==='hp'||c.startsWith('hpstore')||c==='hpinc')return'hp';if(c==='bh'||c.startsWith('bhphoto')||c.startsWith('bandh'))return'bhphoto';return STORE_KEYS.find(k=>c.includes(k))||c}
+const poss=n=>esc(n)+(/s$/i.test(n)?"'":"'s");
+const dstr=ms=>new Date(ms).toLocaleDateString([], {month:'short',day:'numeric'});
+const endOfDay=ms=>{const d=new Date(ms);d.setHours(23,59,59,999);return d.getTime()};
+function slotsUsed(){return items.filter(x=>!x.bought).length}
+function policyFor(store,mem,customDays){const P=POLICY[skey(store)];if(P)return{known:true,P,days:P.member&&mem?P.member:P.days};const n=parseInt(customDays,10);return{known:false,days:n>0&&n<=90?n:0}}
+let bItem=null,bStores=[];
+function openBought(){if(!cur)return;bItem=cur;const seen=new Set();bStores=[];
+  for(const d of cur.deals){if(d.resale||d.sure===false)continue;const k=skey(d.source);if(seen.has(k))continue;seen.add(k);bStores.push(d)}
+  $('bstore').innerHTML=bStores.map((d,i)=>`<option value="${i}">${esc(d.source)} · ${fmt(d.price)}</option>`).join('')+'<option value="other">Somewhere else</option>';
+  const today=new Date().toLocaleDateString('en-CA');$('bdate').value=today;$('bdate').max=today;
+  $('bmem').checked=false;$('bdays').value='';$('bother').value='';pickBStore();$('boughtmodal').hidden=false}
+function bStoreName(){const v=$('bstore').value;return v==='other'?$('bother').value.trim():((bStores[+v]||{}).source||'')}
+function pickBStore(){const v=$('bstore').value;$('bother').hidden=v!=='other';$('bpaid').value=v==='other'?'':String((bStores[+v]||{}).price||'');updBPolicy()}
+const dateVal=()=>{const m=$('bdate').value.match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(+m[1],m[2]-1,+m[3]).getTime():Date.now()};
+function updBPolicy(){const name=bStoreName(),pol=policyFor(name,$('bmem').checked,$('bdays').value);
+  $('bmemrow').hidden=skey(name)!=='bestbuy';$('bdaysrow').hidden=!name||pol.known;
+  const until=endOfDay(dateVal()+(pol.days||14)*DAY);let t;
+  if(!name)t='Pick the store, or type its name.';
+  else if(pol.known&&pol.days>0)t=`<b>${esc(pol.P.name)}</b> refunds the difference if its own price drops within ${pol.days} days. Sale Scout will watch ${poss(pol.P.name)} price until <b>${dstr(until)}</b> and tell you if it drops. <span style="opacity:.8">Policies change, so confirm with the store.</span>`;
+  else if(pol.known)t=`<b>${esc(pol.P.name)}</b> doesn't refund price drops after you buy. Sale Scout will still watch for 14 days, until ${dstr(until)}, and tell you if it gets cheaper, so you can decide whether to return it and buy again.`;
+  else if(pol.days>0)t=`Sale Scout will watch ${poss(name)} price for ${pol.days} days, until <b>${dstr(until)}</b>, and tell you when to ask for the difference.`;
+  else t=`Sale Scout doesn't know ${poss(name)} policy. If the store gives price adjustments, enter how many days. Otherwise Sale Scout watches for 14 days and tells you if it gets cheaper.`;
+  $('bpolicy').innerHTML=t}
+$('bstore').onchange=pickBStore;['bother','bdays','bdate'].forEach(i=>{$(i).oninput=updBPolicy});$('bmem').onchange=updBPolicy;
+$('bcancel').onclick=()=>{$('boughtmodal').hidden=true};
+$('boughtbtn').onclick=openBought;
+$('bsave').onclick=async()=>{const name=bStoreName(),paid=parseFloat($('bpaid').value.replace(/[^0-9.]/g,''));
+  if(!name){toast('Pick the store you bought it from.');return}
+  if(!(paid>0)){toast('Enter the price you paid.');return}
+  const pol=policyFor(name,$('bmem').checked,$('bdays').value),at=dateVal(),until=endOfDay(at+(pol.days||14)*DAY);
+  if(until<Date.now()){toast("That purchase is already past the store's price adjustment window.");return}
+  const bought={store:pol.known?pol.P.name:name.slice(0,40),paid:Math.round(paid*100)/100,at,until,days:pol.days};
+  const ex=items.find(x=>x.id===bItem.id);
+  if(ex)ex.bought=bought;
+  else{if(items.filter(x=>x.bought&&!x.bought.closed).length>=10){toast('You can watch up to 10 purchases at once.');return}
+    items.push({id:bItem.id,query:bItem.query,fit:bItem.fit&&(bItem.fit.g||bItem.fit.size)?{...bItem.fit}:null,deal:bItem.deal||null,brandStore:bItem.brandStore||null,token:bItem.token||'',title:bItem.title,image:bItem.image||'',deals:bItem.deals.slice(0,12),history:bItem.history,start:bItem.deals[0].price,target:null,drop:0,bought})}
+  await save();$('boughtmodal').hidden=true;$('sheet').classList.remove('on');ev('track');
+  toast(`<b>Watching</b>&nbsp;${poss(bought.store)} price until ${dstr(until)}.`);render()};
+function boughtBlock(it){const b=it.bought,P=POLICY[skey(b.store)],open=Date.now()<=b.until&&!b.closed;
+  const diff=typeof b.now==='number'?Math.round((b.paid-b.now)*100)/100:0;
+  let h=`<b>Bought at ${esc(b.store)} for ${fmt(b.paid)} on ${dstr(b.at)}</b>`;
+  if(!open)h+=`<span>The price window closed ${dstr(b.until)}.${typeof b.low==='number'&&b.low<b.paid?` Lowest ${esc(b.store)} price while watching: ${fmt(b.low)}.`:''}</span>`;
+  else if(diff>=1&&b.days>0)h+=`<span class="claim">Claim ${fmt(diff)} back</span><span>${esc(b.store)} is now ${fmt(b.now)}. Ask by <b>${dstr(b.until)}</b>.</span>`;
+  else if(diff>=1)h+=`<span>${esc(b.store)} is now ${fmt(b.now)}, ${fmt(diff)} less than you paid. If they won't refund the difference, you may be able to return it and buy again.</span>`;
+  else h+=`<span>Watching ${poss(b.store)} price until ${dstr(b.until)}${typeof b.now==='number'?` · now ${fmt(b.now)}`:''}. You'll get an alert if it drops.</span>`;
+  if(P&&P.how)h+=`<details><summary>How to ask for the difference</summary><p class="note" style="margin:0">${esc(P.how)} Policies change, so confirm with ${esc(P.name)}.</p></details>`;
+  return `<div class="bought">${h}</div>`}
+function boughtCard(it){const b=it.bought,open=Date.now()<=b.until&&!b.closed,diff=typeof b.now==='number'?b.paid-b.now:0;
+  const right=open&&diff>=1&&b.days>0?`<span class="drop money" style="background:var(--ok)">Claim ${fmt(diff)}</span>`:`<b class="money">${fmt(typeof b.now==='number'?b.now:b.paid)}</b>`;
+  return `<button class="item" data-id="${esc(it.id)}" style="border-left-color:var(--ok)"><span class="ic">${icon(it)}</span><span><span class="nm">${esc(it.title)}</span><br><span class="sub">Bought at ${esc(b.store)} for ${fmt(b.paid)} · ${open?'watching until '+dstr(b.until):'window closed'}</span></span><span class="pr">${right}</span></button>`}
+
+// ---------- alerts ----------
+function alertRow(a){const when=esc(new Date(a.t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})),k=a.kind||'drop';
+  const open=k==='list'?`data-list="${esc(a.listId)}"`:`data-id="${esc(a.id)}"`;
+  let ic='↓',sub,right=`<span class="drop money">−${fmt(a.from-a.to)}</span>`;
+  if(k==='refund'){ic='$';sub=`Claim ${fmt(a.from-a.to)} back: ${esc(a.store)} is now ${fmt(a.to)}, you paid ${fmt(a.from)}. Ask by ${dstr(a.until)}`;right=`<span class="drop money" style="background:var(--ok)">+${fmt(a.from-a.to)}</span>`}
+  else if(k==='cheaper')sub=`${esc(a.store)} is now ${fmt(a.to)}, you paid ${fmt(a.from)}`;
+  else if(k==='size'){ic='✓';sub=`Size ${esc(a.size)} is back on Google Shopping · lowest ${fmt(a.to)} at ${esc(a.store)}`;right=''}
+  else if(k==='list')sub=`${esc(a.list)}: ${esc(a.store)} dropped to ${fmt(a.to)}`;
+  else sub=`${esc(a.store)} dropped to ${fmt(a.to)}${a.size?(a.sizeOk==='out'?' · size '+esc(a.size)+' shows out of stock':' · check size '+esc(a.size)+' is in stock'):''}`;
+  return `<button class="item" ${open}><span class="ic" style="color:var(--gold)">${ic}</span><span><span class="nm">${esc(a.name)}</span><br><span class="sub">${sub} · ${when}</span></span><span class="pr">${right}${a.hit?'<br><span class="sub" style="color:var(--ok)">Hit target</span>':''}</span></button>`}
+
+// ---------- price-match helper ----------
+// Big stores that still match other stores' prices at checkout (as of Dec 2026).
+const PM={
+  bestbuy:{name:'Best Buy',comp:['amazon','walmart','target','costco','homedepot','lowes','apple','bhphoto','crutchfield','dell','hp','dicks','bjs'],why:"Handy if you want pickup today, Best Buy's return policy, or to use a Best Buy gift card.",how:"Show this at checkout or in Best Buy chat. It has to be the same new item, in stock, and sold by that store itself (not a marketplace seller). Best Buy doesn't match other stores from the Thursday before Thanksgiving through Cyber Monday. Policies change, so Best Buy has the final say."},
+  homedepot:{name:'The Home Depot',comp:null,why:'Handy for pickup today or a Home Depot gift card.',how:'Show this at checkout. It has to be the identical item, in stock at the other store. Home Depot decides which stores qualify, and policies change.'},
+};
+function thanksgiving(y){const d=new Date(y,10,1);return new Date(y,10,1+((4-d.getDay()+7)%7)+21)}
+function bbBlackout(now=new Date()){const t=thanksgiving(now.getFullYear()).getTime();return now>=new Date(t-7*DAY)&&now<new Date(t+5*DAY)}
+let pmOffer=null;
+function matchCard(deals){pmOffer=null;const ok=(deals||[]).filter(d=>!d.resale&&d.sure!==false);
+  for(const [k,P] of Object.entries(PM)){const mine=ok.find(d=>skey(d.source)===k);if(!mine||(k==='bestbuy'&&bbBlackout()))continue;
+    const rival=ok.filter(d=>skey(d.source)!==k&&(P.comp?P.comp.includes(skey(d.source)):d.major)&&d.price<mine.price-0.99).sort((a,b)=>a.price-b.price)[0];
+    if(!rival)continue;pmOffer={P,mine,rival};
+    return `<div class="pm"><b>Rather buy at ${esc(P.name)}?</b><span>${esc(P.name)} matches ${poss(rival.source)} lower price: ${fmt(rival.price)} instead of ${fmt(mine.price)}. ${esc(P.why)}</span><button class="btn ghost" id="pmshow" type="button">Show price-match proof</button></div>`}
+  return''}
+document.addEventListener('click',e=>{if(e.target.id==='pmshow')openProof()});
+function openProof(){if(!pmOffer||!cur)return;const {P,mine,rival}=pmOffer;const seen=new Date(cur.saved&&cur.checked?cur.checked:Date.now()).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  $('pmbox').innerHTML=`<small>Price match request · ${esc(P.name)}</small><h3 style="text-transform:none;letter-spacing:0">${esc(cur.title)}</h3>
+  <div class="pmrow"><span>${esc(rival.source)} price</span><b class="money">${fmt(rival.price)}</b></div>
+  <div class="pmrow"><span>${esc(P.name)} price</span><s class="money">${fmt(mine.price)}</s></div>
+  <p class="note" style="margin:0">Seen on Google Shopping through Sale Scout, ${esc(seen)}. Staff check the price on ${poss(rival.source)} own site, so open the listing to show them.</p>
+  <a class="btn" style="display:grid;place-items:center;text-decoration:none" href="${esc(safeUrl(rival.link))}" target="_blank" rel="noopener sponsored">Open the ${esc(rival.source)} listing</a>
+  <p class="note" style="margin:0">${esc(P.how)}</p>
+  <button class="btn ghost" id="pmclose" type="button">Close</button>`;
+  $('pmmodal').hidden=false;$('pmclose').onclick=()=>{$('pmmodal').hidden=true}}
+
+// ---------- shared gift lists ----------
+let myName='',lists=[],listUnsub=null,openListId='',claims={};
+function listenLists(){if(listUnsub||!me)return;listUnsub=db.collection('lists').where('members','array-contains',me.uid).onSnapshot(sn=>{lists=sn.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));renderLists();if(openListId)renderList()},e=>console.warn('lists',e.message))}
+function renderLists(){if(!me)return;$('listsList').innerHTML=lists.length?lists.map(L=>{const n=(L.items||[]).length,m=(L.members||[]).length,drops=(L.items||[]).filter(i=>i.drop>0).length;
+  return `<button class="item" data-list="${esc(L.id)}"><span class="ic">🎁</span><span><span class="nm">${esc(L.name)}</span><br><span class="sub">${n} item${n===1?'':'s'} · ${m} ${m===1?'person':'people'}${L.owner===me.uid?' · you made it':''}</span></span><span class="pr">${drops?`<span class="drop">${drops} drop${drops>1?'s':''}</span>`:''}</span></button>`}).join(''):`<div class="empty" style="height:90px">No gift lists yet</div>`}
+async function openList(id){if(!lists.find(x=>x.id===id))await waitForList(id);if(!lists.find(x=>x.id===id)){toast("That list isn't available anymore.");return}
+  openListId=id;claims={};renderList();$('lsheet').classList.add('on');await loadClaims();renderList()}
+function closeList(){$('lsheet').classList.remove('on');openListId=''}
+async function loadClaims(){const L=lists.find(x=>x.id===openListId);if(!L)return;const ref=db.collection('lists').doc(L.id).collection('claims');
+  const got=await Promise.all((L.items||[]).filter(i=>i.addedBy!==me.uid).map(i=>ref.doc(i.id).get().then(s=>[i.id,s.exists?s.data():null]).catch(()=>[i.id,null])));claims=Object.fromEntries(got)}
+function renderList(){const L=lists.find(x=>x.id===openListId);if(!L){closeList();return}
+  const owner=L.owner===me.uid,names=L.names||{};
+  $('lname').textContent=L.name;
+  $('lmembers').textContent=(L.members||[]).map(u=>u===me.uid?'You':(names[u]||'Someone')).join(', ');
+  $('lmore').hidden=!owner;$('lleave').textContent=owner?'Delete this list':'Leave this list';
+  const its=L.items||[];
+  $('litems').innerHTML=its.length?its.map(i=>{const mine=i.addedBy===me.uid,c=claims[i.id];
+    const claim=mine?'':c?(c.by===me.uid?`<button class="claimbtn mine" data-unclaim="${esc(i.id)}" type="button">You're getting this ✓</button>`:`<span class="claimed">${esc(c.byName||'Someone')} is getting this</span>`):`<button class="claimbtn" data-claim="${esc(i.id)}" type="button">I'll get this</button>`;
+    return `<div class="gitem"><span class="ic">${icon(i)}</span><div class="mid"><button class="nm" data-gopen="${esc(i.id)}" type="button">${esc(i.title)}</button><div class="sub">${mine?'You added this':'Added by '+esc(names[i.addedBy]||i.addedName||'someone')}${i.fit&&fitLabel(i.fit)?' · '+esc(fitLabel(i.fit)):''}${i.store?' · '+esc(i.store):''}</div>${claim}</div><div class="pr">${typeof i.price==='number'?`<b class="money">${fmt(i.price)}</b>`:''}${i.drop>0?`<br><span class="drop money">−${fmt(i.drop)}</span>`:''}${mine||owner?`<br><button class="sub" data-gdel="${esc(i.id)}" type="button" style="text-decoration:underline;min-height:32px">Remove</button>`:''}</div></div>`}).join(''):`<div class="empty" style="height:90px">Nothing here yet. Tap Add something.</div>`}
+async function editItems(id,fn){const ref=db.collection('lists').doc(id);let out;await db.runTransaction(async tx=>{const s=await tx.get(ref);if(!s.exists)throw new Error("That list isn't available.");out=fn(s.data().items||[]);if(out)tx.update(ref,{items:out,updatedAt:Date.now()})});return out}
+$('lsheet').onclick=async e=>{if(e.target.id==='lsheet'){closeList();return}
+  const L=lists.find(x=>x.id===openListId);if(!L)return;
+  const c=e.target.closest('[data-claim]'),u=e.target.closest('[data-unclaim]'),g=e.target.closest('[data-gopen]'),d=e.target.closest('[data-gdel]');
+  const ref=db.collection('lists').doc(L.id).collection('claims');
+  if(c){const it=(L.items||[]).find(x=>x.id===c.dataset.claim);if(!it)return;c.disabled=true;
+    try{await ref.doc(it.id).set({by:me.uid,byName:myName||'Someone',forUid:it.addedBy||'',at:Date.now()});toast(`<b>Got it.</b>&nbsp;Everyone else sees it's taken. ${esc((L.names||{})[it.addedBy]||'Whoever added it')} won't.`)}
+    catch(x){toast('Someone else just claimed that one.')}
+    await loadClaims();renderList();return}
+  if(u){u.disabled=true;try{await ref.doc(u.dataset.unclaim).delete()}catch(x){toast('Could not undo: '+esc(x.message))}await loadClaims();renderList();return}
+  if(g){const it=(L.items||[]).find(x=>x.id===g.dataset.gopen);if(!it)return;closeList();runSearch(it.query,it.token||'',it.fit||null);return}
+  if(d){const it=(L.items||[]).find(x=>x.id===d.dataset.gdel);if(!it||!confirm(`Remove ${it.title} from ${L.name}?`))return;
+    try{await editItems(L.id,arr=>arr.filter(x=>x.id!==it.id))}catch(x){toast('Could not remove: '+esc(x.message))}}};
+$('lclose').onclick=closeList;
+$('ladd').onclick=()=>{closeList();show('recon');$('q').focus();toast('Search for it, then tap <b>Add to a gift list</b>.',5000)};
+$('lmore').onclick=()=>openRename();
+$('linvite').onclick=()=>{const L=lists.find(x=>x.id===openListId);if(!L)return;shareOut('Sale Scout gift list',`Join my "${L.name}" gift list on Sale Scout. Add what you'd like, and we'll all see when prices drop:`,APP_URL+'/?list='+L.id+'.'+L.code+'&ref='+me.uid)};
+$('lleave').onclick=async()=>{const L=lists.find(x=>x.id===openListId);if(!L)return;const owner=L.owner===me.uid;
+  if(!confirm(owner?`Delete ${L.name} for everyone? This can't be undone.`:`Leave ${L.name}?`))return;
+  try{await api('/api/list',{post:true,body:{action:owner?'delete':'leave',id:L.id}});closeList();toast(owner?'List deleted.':'You left the list.')}catch(x){toast(esc(x.message))}};
+$('addlist').onclick=()=>{if(!cur)return;if(!lists.length){openNewList(true);return}if(lists.length===1){addToList(lists[0].id);return}
+  $('picklist').innerHTML=lists.map(L=>`<button class="btn ghost" data-pick="${esc(L.id)}" type="button">${esc(L.name)}</button>`).join('')+'<button class="btn ghost" data-pick="" type="button">+ New list</button>';$('pickmodal').hidden=false};
+$('picklist').onclick=e=>{const b=e.target.closest('[data-pick]');if(!b)return;$('pickmodal').hidden=true;if(b.dataset.pick)addToList(b.dataset.pick);else openNewList(true)};
+$('pickcancel').onclick=()=>{$('pickmodal').hidden=true};
+async function addToList(id){const it=cur;if(!it)return;const b=(it.deals||[]).find(d=>!d.resale&&d.sure!==false)||it.deals[0],L=lists.find(x=>x.id===id),ln=esc(L?L.name:'the list');
+  const fit=it.fit&&(it.fit.g||it.fit.size)?{g:it.fit.g||'',size:it.fit.size||''}:null;
+  const entry={id:'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),query:it.query,token:it.token||'',title:it.title,image:it.image||'',price:b.price,first:b.price,store:b.source,link:b.link||'',addedBy:me.uid,addedName:myName||'',at:Date.now(),...(fit?{fit}:{})};
+  let why='';
+  try{await editItems(id,arr=>{if(arr.some(x=>((entry.token&&x.token===entry.token)||x.query===entry.query)&&JSON.stringify(x.fit||null)===JSON.stringify(fit))){why='dup';return null}if(arr.length>=15){why='full';return null}return[...arr,entry]});
+    if(why==='dup')toast(`That's already on ${ln}.`);else if(why==='full')toast(`${ln} is full (15 items).`);else{toast(`<b>Added</b>&nbsp;to ${ln}.`);$('sheet').classList.remove('on')}}
+  catch(x){toast('Could not add: '+esc(x.message))}}
+let nlMode='create',nlThenAdd=false;
+const defaultName=()=>me&&me.displayName?me.displayName.split(' ')[0]:'';
+function nlOpen(mode,title,btn,note,showName,showMe){nlMode=mode;$('nltitle').textContent=title;$('nlgo').textContent=btn;$('nlnote').textContent=note;$('nlnamerow').hidden=!showName;$('nlme').parentElement.hidden=!showMe;$('nlme').value=myName||defaultName();$('newlistmodal').hidden=false}
+function openNewList(thenAdd){nlThenAdd=!!thenAdd;$('nlname').value='';nlOpen('create','New gift list','Create','Up to 15 items and 12 people. You can invite people next.',true,true);setTimeout(()=>$('nlname').focus(),50)}
+function openJoin(){nlOpen('join','Join a gift list','Join','Someone invited you to their Sale Scout gift list.',false,true)}
+function openRename(){const L=lists.find(x=>x.id===openListId);if(!L)return;$('nlname').value=L.name;nlOpen('rename','Rename list','Save','',true,false)}
+function dropPendingList(){pendingList='';try{localStorage.removeItem('ss-list')}catch(e){}}
+async function waitForList(id){for(let i=0;i<20&&!lists.find(x=>x.id===id);i++)await sleep(150)}
+$('nlcancel').onclick=()=>{$('newlistmodal').hidden=true;if(nlMode==='join')dropPendingList()};
+$('nlgo').onclick=async()=>{const nm=$('nlme').value.trim(),ln=$('nlname').value.trim();
+  if(nlMode!=='rename'&&!nm){toast("Add your name so people know who's who.");return}
+  $('nlgo').disabled=true;
+  try{if(nlMode==='create'){const r=await api('/api/list',{post:true,body:{action:'create',name:ln||'Gift list',me:nm}});myName=nm;$('newlistmodal').hidden=true;await waitForList(r.id);
+      if(nlThenAdd&&cur&&$('sheet').classList.contains('on'))await addToList(r.id);else{show('lists');openList(r.id)}}
+    else if(nlMode==='join'){const [id,code]=pendingList.split('.');const r=await api('/api/list',{post:true,body:{action:'join',id,code,me:nm}});myName=nm;dropPendingList();$('newlistmodal').hidden=true;show('lists');toast(`<b>You joined</b>&nbsp;${esc(r.name)}.`);openList(id)}
+    else{await api('/api/list',{post:true,body:{action:'rename',id:openListId,name:ln}});$('newlistmodal').hidden=true}}
+  catch(x){toast(esc(x.message));if(nlMode==='join'){dropPendingList();$('newlistmodal').hidden=true}}
+  finally{$('nlgo').disabled=false}};
+$('newlist').onclick=()=>openNewList(false);
+['boughtmodal','pmmodal','newlistmodal','pickmodal'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target.id===id){$(id).hidden=true;if(id==='newlistmodal'&&nlMode==='join')dropPendingList()}}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&openListId)closeList()});
 
 $('day').onchange=e=>{$('app').classList.toggle('day',e.target.checked);try{localStorage.setItem('ss-day',e.target.checked?'1':'')}catch(x){}};
 try{if(localStorage.getItem('ss-day')){$('day').checked=true;$('app').classList.add('day')}}catch(x){}
