@@ -159,7 +159,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
     <label>Only alert at my target price<input type="checkbox" class="tg" id="onlyTarget"></label>
   </div>
   <button class="btn ghost" id="out">Sign out</button>
-  <p class="note">Prices come from Google Shopping. Sale Scout re-checks your items every hour, even when the app is closed.</p>
+  <p class="note">Prices come from Google Shopping. Sale Scout re-checks your items twice a day, even when the app is closed.</p>
 </section>
 </main>
 
@@ -331,10 +331,10 @@ const icon=it=>it.image?`<img src="${esc(safeUrl(it.image))}" alt="" style="widt
 function card(it){const b=it.deals[0],hot=it.drop>0;return `<button class="item ${hot?'hot':''}" data-id="${esc(it.id)}"><span class="ic">${icon(it)}</span><span><span class="nm">${esc(it.title)}</span><br><span class="sub">${esc(b.source)} · ${it.deals.length} stores${it.target?' · target '+fmt(it.target):''}</span></span><span class="pr"><b class="money">${fmt(b.price)}</b>${hot?`<br><span class="drop money">−${fmt(it.drop)}</span>`:''}</span></button>`}
 function render(){
   $('slotbar').innerHTML=[0,1,2,3,4].map(i=>`<i class="${i<items.length?'f':''}"></i>`).join('');
-  $('slotnote').textContent=`${items.length} of ${LIMIT} slots in use. Every tracked item is re-checked at every store each hour, even with the app closed.`+(lastScan?` Last scan ${new Date(lastScan).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.`:'');
+  $('slotnote').textContent=`${items.length} of ${LIMIT} slots in use. Every tracked item is re-checked at every store twice a day, even with the app closed. Tap Scan to check right now.`+(lastScan?` Last scan ${new Date(lastScan).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.`:'');
   $('recentList').innerHTML=items.map(card).join('');
   $('trackedList').innerHTML=items.map(card).join('')+Array.from({length:LIMIT-items.length},()=>`<button class="empty" data-go="recon">Open slot · search to fill</button>`).join('');
-  $('alertList').innerHTML=alerts.length?alerts.map(a=>`<button class="item" data-id="${esc(a.id)}"><span class="ic" style="color:var(--gold)">↓</span><span><span class="nm">${esc(a.name)}</span><br><span class="sub">${esc(a.store)} dropped to ${fmt(a.to)} · ${esc(new Date(a.t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</span></span><span class="pr"><span class="drop money">−${fmt(a.from-a.to)}</span>${a.hit?'<br><span class="sub" style="color:var(--ok)">Hit target</span>':''}</span></button>`).join(''):`<div class="empty" style="height:110px">No drops yet. Sale Scout checks your items every hour.</div>`;
+  $('alertList').innerHTML=alerts.length?alerts.map(a=>`<button class="item" data-id="${esc(a.id)}"><span class="ic" style="color:var(--gold)">↓</span><span><span class="nm">${esc(a.name)}</span><br><span class="sub">${esc(a.store)} dropped to ${fmt(a.to)} · ${esc(new Date(a.t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</span></span><span class="pr"><span class="drop money">−${fmt(a.from-a.to)}</span>${a.hit?'<br><span class="sub" style="color:var(--ok)">Hit target</span>':''}</span></button>`).join(''):`<div class="empty" style="height:110px">No drops yet. Sale Scout checks your items twice a day.</div>`;
   $('bd').textContent=unread||''}
 document.addEventListener('click',e=>{const it=e.target.closest('.item[data-id]');if(it){const x=items.find(i=>i.id===it.dataset.id);if(x)openItem(x,true);else toast('That item is no longer tracked.');return}
   const go=e.target.closest('[data-go]');if(go){show(go.dataset.go);$('q').focus()}});

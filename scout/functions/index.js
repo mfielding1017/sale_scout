@@ -2,7 +2,7 @@
 // Sale Scout cloud functions.
 //   search      GET  /api/search?q=...   signed-in users; searches every store
 //   scanNow     POST /api/scan           signed-in users; re-checks their tracked items now
-//   hourlyScan  every hour               re-checks everyone's items and sends push alerts
+//   hourlyScan  every 12 hours           re-checks everyone's items and sends push alerts (name kept from v1)
 const { onRequest } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
@@ -126,7 +126,7 @@ exports.scanNow = onRequest({ secrets: [SERPAPI_KEY], maxInstances: 5, timeoutSe
 });
 
 exports.hourlyScan = onSchedule(
-  { schedule: 'every 60 minutes', secrets: [SERPAPI_KEY], timeoutSeconds: 540, memory: '256MiB' },
+  { schedule: 'every 12 hours', secrets: [SERPAPI_KEY], timeoutSeconds: 540, memory: '256MiB' },
   async () => {
     const users = await db.collection('users').where('scoutCount', '>', 0).get();
     let drops = 0;
