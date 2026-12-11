@@ -215,7 +215,10 @@ const WARN_WORDS = [
 
 // Searches every store through Google Shopping and returns one best listing
 // per store, cheapest confident match first. fetchImpl is injectable for tests.
+const isBarcode = (q) => /^\d{8,14}$/.test(String(q).trim());
+
 async function searchShopping(q, apiKey, fetchImpl = fetch) {
+  const barcode = isBarcode(q);
   const url =
     'https://serpapi.com/search.json?engine=google_shopping&gl=us&hl=en' +
     `&q=${encodeURIComponent(q)}&api_key=${encodeURIComponent(apiKey)}`;
@@ -224,7 +227,9 @@ async function searchShopping(q, apiKey, fetchImpl = fetch) {
   if (data.error) throw new Error('Search provider: ' + data.error);
 
   const byStore = {};
+  let rank = 0;
   for (const item of data.shopping_results || []) {
+    rank++;
     const title = String(item.title || '').trim();
     const rawSource = item.source || '';
     const price =
@@ -234,7 +239,8 @@ async function searchShopping(q, apiKey, fetchImpl = fetch) {
     if (!title || !rawSource || !(price > 0)) continue;
 
     const key = normalizeRetailerSource(rawSource);
-    const confidence = smartMatchConfidence(q, title, rawSource, price);
+    // A barcode search is already an exact match on Google's side, so word scoring doesn't apply.
+    const confidence = barcode ? 80 : smartMatchConfidence(q, title, rawSource, price);
     if (confidence < 25) continue; // lower than the old API's 35: its scoring favors a few big stores
     const lower = title.toLowerCase();
     const deal = {
@@ -246,6 +252,7 @@ async function searchShopping(q, apiKey, fetchImpl = fetch) {
         `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(title + ' ' + rawSource)}`,
       thumbnail: item.thumbnail || '',
       token: item.immersive_product_page_token || '',
+      rank,
       confidence,
       warn: WARN_WORDS.filter(([re]) => re.test(lower)).map(([, w]) => w),
     };
@@ -314,6 +321,7 @@ async function productStores(token, apiKey, fetchImpl = fetch) {
       sure: true,
       warn: [],
       exact: true,
+      was: typeof s.extracted_original_price === 'number' && s.extracted_original_price > price ? s.extracted_original_price : 0,
     };
     if (!byStore[key] || deal.price < byStore[key].price) byStore[key] = deal;
   }
@@ -332,7 +340,9 @@ async function lookupStores(q, apiKey, { token = '', fetchImpl = fetch } = {}) {
     }
   }
   const listings = await searchShopping(q, apiKey, fetchImpl);
-  const pick = [...listings].sort((a, b) => (b.sure - a.sure) || b.confidence - a.confidence).find((d) => d.token);
+  const pick = isBarcode(q)
+    ? [...listings].sort((a, b) => a.rank - b.rank).find((d) => d.token) // Google's top result for a barcode is the product
+    : [...listings].sort((a, b) => (b.sure - a.sure) || b.confidence - a.confidence).find((d) => d.token);
   if (!pick) return { deals: sortDeals(listings, q), token: '', title: '' };
   let stores = { deals: [], title: '' };
   try {
@@ -376,4 +386,4 @@ function sortDeals(deals, productTitle = '') {
   return deals.sort((a, b) => tier(a) - tier(b) || a.price - b.price).slice(0, 20);
 }
 
-module.exports = { searchShopping, productStores, lookupStores, queryFromUrl, smartMatchConfidence, isMajor, sortDeals };
+module.exports = { isBarcode, searchShopping, productStores, lookupStores, queryFromUrl, smartMatchConfidence, isMajor, sortDeals };

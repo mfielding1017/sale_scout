@@ -90,7 +90,8 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
 <style>
 .search{position:relative}
 .search .fld{padding-left:46px;height:54px;font-size:16px}
-.search svg{position:absolute;left:15px;top:15px;color:var(--soft)}
+.search>svg{position:absolute;left:15px;top:15px;color:var(--soft)}
+.scanbar{position:absolute;right:94px;top:5px;width:48px;height:44px;border-radius:6px;display:grid;place-items:center;color:var(--acc);border:1px solid var(--line);background:var(--card)}
 .sugg{list-style:none;margin:6px 0 0;padding:6px;border-radius:6px;background:var(--card);border:1px solid var(--line)}
 .sugg:empty{display:none}
 .sugg button{width:100%;text-align:left;display:flex;justify-content:space-between;gap:10px;padding:12px;border-radius:6px;min-height:44px}
@@ -106,10 +107,12 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
   <h2>Find the lowest price anywhere</h2>
   <div class="search">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input class="fld" id="q" placeholder="Search a product or paste a link" autocomplete="off" enterkeyhint="search" aria-label="Search a product or paste a link" style="padding-right:96px">
+    <input class="fld" id="q" placeholder="Search a product or paste a link" autocomplete="off" enterkeyhint="search" aria-label="Search a product or paste a link" style="padding-right:148px">
+    <button class="scanbar" id="scanbtn" aria-label="Scan a barcode" title="Scan a barcode"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M16.5 8v8"/></svg></button>
     <button class="btn" id="go" style="position:absolute;right:5px;top:5px;height:44px;width:84px">Scout</button>
   </div>
   <p class="note" id="status" hidden></p>
+  <p class="note">Tip: tap <b>the barcode button</b> in a store to compare that item's price everywhere.</p>
   <div class="chips" id="chips"></div>
   <h2>Your slots</h2>
   <div class="slots" id="slotbar"></div>
@@ -149,6 +152,19 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
 </style>
 <section class="view" id="v-settings">
   <h2>Settings</h2>
+  <details class="set" style="padding:12px 16px">
+    <summary style="cursor:pointer;font-weight:600;min-height:30px">Add Sale Scout to your Share menu</summary>
+    <p class="note"><b>iPhone</b> (one-time setup, about a minute):</p>
+    <ol class="note" style="padding-left:20px;margin:4px 0 8px">
+      <li>Open the <b>Shortcuts</b> app and tap <b>+</b>.</li>
+      <li>Tap the <b>ⓘ</b> (or the shortcut's name at the top) and turn on <b>Show in Share Sheet</b>.</li>
+      <li>Add the action <b>URL Encode</b>. It encodes the <i>Shortcut Input</i>.</li>
+      <li>Add the action <b>Text</b> and type <code>https://sale-scout-ff2a5.web.app/?q=</code>, then tap <b>URL Encoded Text</b> to put it right after the =.</li>
+      <li>Add the action <b>Open URLs</b>. Name the shortcut <b>Sale Scout</b>.</li>
+    </ol>
+    <p class="note">Now in Safari or the Amazon app, tap <b>Share → Sale Scout</b>. It opens in Safari, so sign in there once too.</p>
+    <p class="note"><b>Android:</b> add Sale Scout to your home screen, and it shows up in the Share menu on its own.</p>
+  </details>
   <div class="set">
     <div class="ln"><span>Plan</span><b>Scout · 5 slots</b></div>
     <div class="ln"><span>Signed in as</span><span id="who" style="color:var(--soft);overflow:hidden;text-overflow:ellipsis">—</span></div>
@@ -190,6 +206,11 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
 .best b{font:700 52px/1 "Barlow Condensed"}
 .best span{color:var(--soft);font-size:14px;padding-bottom:6px}
 .best em{font-style:normal;color:var(--acc)}
+.deal{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin:6px 0 4px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card)}
+.deal b{font:700 15px "Barlow Condensed";text-transform:uppercase;letter-spacing:.07em;padding:2px 8px;border-radius:4px;color:var(--onAcc)}
+.deal span{color:var(--soft);font-size:14px;flex:1 1 180px}
+.deal.great b,.vd.great{background:var(--ok)}.deal.fair b,.vd.fair{background:var(--acc)}.deal.wait b,.vd.wait{background:var(--red)}
+.vd{display:inline-block;padding:0 6px;border-radius:3px;color:var(--onAcc);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
 .board{list-style:none;margin:12px 0;padding:0;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
 .board li{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--card);border-bottom:1px solid var(--line)}
 .board li:last-child{border-bottom:0}
@@ -222,6 +243,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
     <h3 id="pname"></h3>
     <div class="note" id="pcat"></div>
     <div class="best"><b class="money" id="pbest"></b><span id="pwhere"></span></div>
+    <div id="pdeal"></div>
     <div class="fig"><svg id="chart"></svg></div>
     <div class="note" id="plow"></div>
     <ul class="board" id="board"></ul>
@@ -233,10 +255,30 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
 </div>
 
 <style>
-.toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-140%);width:min(440px,92vw);background:var(--card);border:1px solid var(--gold);color:var(--ink);border-radius:8px;padding:12px 14px;display:flex;gap:10px;align-items:center;z-index:40;transition:transform .35s;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-140%);width:min(440px,92vw);background:var(--card);border:1px solid var(--gold);color:var(--ink);border-radius:8px;padding:12px 14px;display:flex;gap:10px;align-items:center;z-index:40;transition:transform .35s;pointer-events:none;box-shadow:0 12px 30px rgba(0,0,0,.4)}
 .toast.on{transform:translate(-50%,0)}
 .toast b{color:var(--gold)}
 </style>
+<style>
+.scanner{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.82);display:flex;align-items:flex-end;justify-content:center}
+.scanner[hidden]{display:none}
+.scanbox{width:100%;max-width:480px;background:var(--bg);border-radius:12px 12px 0 0;padding:16px 16px 24px;display:grid;gap:10px;border-top:2px solid var(--odline)}
+.scanbox h3{margin:0;font:700 20px "Barlow Condensed";text-transform:uppercase;letter-spacing:.06em}
+#reader{width:100%;min-height:240px;border-radius:8px;overflow:hidden;background:#000}
+#reader video{width:100%!important;height:auto!important;object-fit:cover}
+.filebtn{display:flex;align-items:center;justify-content:center;cursor:pointer}
+</style>
+<div class="scanner" id="scanner" hidden role="dialog" aria-modal="true" aria-label="Scan a barcode">
+  <div class="scanbox">
+    <h3>Scan a barcode</h3>
+    <div id="reader"></div>
+    <p class="note" id="scanmsg" style="margin:0">Starting camera…</p>
+    <label class="btn ghost filebtn">Take a photo instead<input type="file" accept="image/*" capture="environment" id="scanfile" hidden></label>
+    <input class="fld" id="manualcode" inputmode="numeric" enterkeyhint="search" placeholder="Or type the numbers under the barcode" aria-label="Barcode number">
+    <button class="btn ghost" id="scanclose">Cancel</button>
+    <div id="reader-file" hidden></div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 </div>
 
@@ -270,7 +312,7 @@ async function lookup(input){
   const r=await api('/api/search?q='+encodeURIComponent(input.trim()));
   const deals=r.deals||[];
   if(!deals.length)throw new Error('No store prices found for that. Try brand + model, like "Sony WH-1000XM5".');
-  return{query:r.query,token:r.token||'',title:(r.title&&r.title.length<100)?r.title:bestTitle(deals,r.query),image:(deals.find(d=>d.thumbnail)||{}).thumbnail||'',deals}}
+  return{query:r.query,deal:r.deal||null,token:r.token||'',title:(r.title&&r.title.length<100)?r.title:bestTitle(deals,r.query),image:(deals.find(d=>d.thumbnail)||{}).thumbnail||'',deals}}
 function bestTitle(deals,q){const top=[...deals].sort((a,b)=>((a.warn||[]).length-(b.warn||[]).length)||(b.sure-a.sure)||b.confidence-a.confidence)[0];return top&&top.title.length<90?top.title:q}
 
 // ---------- Firestore ----------
@@ -293,7 +335,7 @@ $('signin').onclick=async()=>{const e=$('email').value.trim(),p=$('pw').value;$(
   finally{$('signin').disabled=false}};
 $('pw').onkeydown=e=>{if(e.key==='Enter')$('signin').click()};
 $('forgot').onclick=async()=>{const e=$('email').value.trim();if(!e){$('err').textContent='Type your email first, then tap Forgot password.';return}try{await auth.sendPasswordResetEmail(e);$('err').textContent='Reset link sent to '+e}catch(x){$('err').textContent=x.message}};
-auth.onAuthStateChanged(async u=>{me=u;const on=!!u;$('login').style.display=on?'none':'flex';['top','main','tabs'].forEach(i=>$(i).hidden=!on);if(on){$('who').textContent=u.email;listen()}else if(unsub){unsub();unsub=null}});
+auth.onAuthStateChanged(async u=>{me=u;const on=!!u;$('login').style.display=on?'none':'flex';['top','main','tabs'].forEach(i=>$(i).hidden=!on);if(on){$('who').textContent=u.email;listen();setTimeout(runShared,400)}else if(unsub){unsub();unsub=null}});
 $('out').onclick=()=>auth.signOut();
 
 // ---------- tabs ----------
@@ -317,14 +359,17 @@ let showAll=false; // Settings: "Only show major stores" off
 function row(s,i,b,isBest){return `<li class="${isBest?'win':''}"><a href="${esc(safeUrl(s.link))}" target="_blank" rel="noopener sponsored">
     <div><div class="st">${esc(s.source)}</div><div class="meta">${s.ship>0?'+'+fmt(s.ship)+' shipping · ':''}${s.sure===false?'<span style="color:var(--gold)">Possible match, check the listing</span> · ':s.warn&&s.warn.length?'<span style="color:var(--gold)">'+esc(s.warn[0])+'</span> · ':''}${esc(String(s.title||'').slice(0,70))}</div></div>
     <div class="p"><b class="money">${fmt(s.price)}</b><br>${isBest?'<span class="flag">Best price</span>':s.price>=b.price?`<span class="up money">+${fmt(s.price-b.price)}</span>`:`<span class="up money">${fmt(b.price-s.price)} less</span>`}</div></a></li>`}
+const VERDICT={great:'Great deal',fair:'Fair price',wait:'Worth waiting'};
+function dealBadge(x){return x&&VERDICT[x.verdict]?`<div class="deal ${x.verdict}"><b>${VERDICT[x.verdict]}</b><span>${esc(x.reason)}</span></div>`:''}
 function openItem(it,saved){cur={...it,saved};const d=it.deals;
   // Major stores first; everything else folds under "Other sellers" unless the user shows all.
   const known=d.some(x=>'major' in x);
   const majors=known?d.filter(x=>x.major&&x.sure!==false):d;
   const split=!showAll&&known&&majors.length>0&&majors.length<d.length;
   const top=split?majors:d, rest=split?d.filter(x=>!majors.includes(x)):[], b=top[0];
-  $('pname').textContent=it.title;$('pcat').textContent=saved?'Tracked · last checked '+new Date(it.checked||it.history[it.history.length-1].t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Search: '+it.query;
+  $('pname').textContent=it.title;$('pcat').textContent=saved?'Tracked · last checked '+new Date(it.checked||it.history[it.history.length-1].t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):(/^\d{8,14}$/.test(it.query)?'Scanned barcode '+it.query:'Search: '+it.query);
   $('pbest').textContent=fmt(b.price);$('pwhere').innerHTML=`lowest at <em>${esc(b.source)}</em><br>${top.length} ${split?'major ':''}store${top.length>1?'s':''}${rest.length?` · ${rest.length} other seller${rest.length>1?'s':''}`:''}`;
+  $('pdeal').innerHTML=dealBadge(it.deal);
   const h=it.history.map(x=>x.p);$('plow').textContent=h.length>1?`Tracked range ${fmt(Math.min(...h))} – ${fmt(Math.max(...h))} over ${h.length} checks.`:'Price history builds up with each scan.';
   let html=top.map((s,i)=>row(s,i,b,i===0)).join('');
   $('board').innerHTML=html;
@@ -345,13 +390,13 @@ function draw(){const s=$('chart');if(!cur||!s.clientWidth)return;const W=s.clie
 const ro=new ResizeObserver(draw);ro.observe($('chart'));
 $('track').onclick=async()=>{const tv=parseFloat($('target').value.replace(/[^0-9.]/g,''))||null;const ex=items.find(x=>x.id===cur.id);
   if(ex)ex.target=tv;else{if(items.length>=LIMIT){toast('All 5 slots are full. Remove an item to track this one.');return}
-    items.push({id:cur.id,query:cur.query,token:cur.token||'',title:cur.title,image:cur.image,deals:cur.deals.slice(0,12),history:cur.history,start:cur.deals[0].price,target:tv,drop:0})}
+    items.push({id:cur.id,query:cur.query,deal:cur.deal||null,token:cur.token||'',title:cur.title,image:cur.image,deals:cur.deals.slice(0,12),history:cur.history,start:cur.deals[0].price,target:tv,drop:0})}
   await save();$('sheet').classList.remove('on');toast(`<b>Tracking</b>&nbsp;${esc(cur.title)}${tv?' · target '+fmt(tv):''}`);render()};
 $('untrack').onclick=async()=>{items=items.filter(x=>x.id!==cur.id);await save();$('sheet').classList.remove('on');render()};
 
 // ---------- lists ----------
 const icon=it=>it.image?`<img src="${esc(safeUrl(it.image))}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:6px;background:#fff">`:esc((it.title||'?').replace(/[^A-Za-z0-9 ]/g,'').split(' ').filter(Boolean).slice(0,3).map(w=>w[0]).join('').toUpperCase());
-function card(it){const b=it.deals[0],hot=it.drop>0;return `<button class="item ${hot?'hot':''}" data-id="${esc(it.id)}"><span class="ic">${icon(it)}</span><span><span class="nm">${esc(it.title)}</span><br><span class="sub">${esc(b.source)} · ${it.deals.length} stores${it.target?' · target '+fmt(it.target):''}</span></span><span class="pr"><b class="money">${fmt(b.price)}</b>${hot?`<br><span class="drop money">−${fmt(it.drop)}</span>`:''}</span></button>`}
+function card(it){const b=it.deals[0],hot=it.drop>0;return `<button class="item ${hot?'hot':''}" data-id="${esc(it.id)}"><span class="ic">${icon(it)}</span><span><span class="nm">${esc(it.title)}</span><br><span class="sub">${it.deal&&VERDICT[it.deal.verdict]?`<span class="vd ${it.deal.verdict}">${VERDICT[it.deal.verdict]}</span> `:''}${esc(b.source)} · ${it.deals.length} stores${it.target?' · target '+fmt(it.target):''}</span></span><span class="pr"><b class="money">${fmt(b.price)}</b>${hot?`<br><span class="drop money">−${fmt(it.drop)}</span>`:''}</span></button>`}
 function render(){
   $('slotbar').innerHTML=[0,1,2,3,4].map(i=>`<i class="${i<items.length?'f':''}"></i>`).join('');
   $('slotnote').textContent=`${items.length} of ${LIMIT} slots in use. Every tracked item is re-checked at every store twice a day, even with the app closed. Tap Scan to check right now.`+(lastScan?` Last scan ${new Date(lastScan).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.`:'');
@@ -385,6 +430,31 @@ async function enablePush(){
 $('push').onchange=async e=>{if(e.target.checked){try{if(!await enablePush())e.target.checked=false}catch(x){e.target.checked=false;toast('Could not turn on push: '+esc(x.message))}}
   else if(myToken){await userDoc().set({scoutTokens:firebase.firestore.FieldValue.arrayRemove(myToken)},{merge:true});myToken=null}};
 try{if('Notification' in window&&Notification.permission==='granted'&&'serviceWorker' in navigator)navigator.serviceWorker.getRegistration('/firebase-messaging-sw.js').then(reg=>{if(reg&&me)return firebase.messaging().getToken({vapidKey:VAPID,serviceWorkerRegistration:reg}).then(t=>{myToken=t})}).catch(()=>{})}catch(e){}
+
+// ---------- barcode scanner ----------
+let qr=null,scanned=false;
+function loadScanner(){if(window.Html5Qrcode)return Promise.resolve();return new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';s.onload=ok;s.onerror=()=>no(new Error('The scanner could not load. Check your connection.'));document.head.appendChild(s)})}
+function scanOpts(){const F=window.Html5QrcodeSupportedFormats;return{verbose:false,formatsToSupport:F?[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E]:undefined,experimentalFeatures:{useBarCodeDetectorIfSupported:true}}}
+async function openScanner(){scanned=false;$('scanner').hidden=false;$('manualcode').value='';$('scanmsg').textContent='Starting camera…';
+  try{await loadScanner();qr=new Html5Qrcode('reader',scanOpts());
+    await qr.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>({width:Math.floor(Math.min(320,w*.88)),height:Math.floor(Math.min(150,h*.55))})},gotCode,()=>{});
+    $('scanmsg').textContent='Point the camera at the barcode on the box.'}
+  catch(e){$('scanmsg').textContent=(e&&/load/.test(e.message)?e.message+' ':'')+'The camera isn\'t available here. Take a photo of the barcode, or type its numbers below.'}}
+async function closeScanner(){try{if(qr){if(qr.isScanning)await qr.stop();qr.clear()}}catch(e){}qr=null;$('scanner').hidden=true}
+async function gotCode(text){const code=String(text||'').replace(/\D/g,'');if(scanned||$('scanner').hidden||code.length<8||code.length>14)return;scanned=true;try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
+  await closeScanner();$('q').value=code;runSearch(code)}
+$('scanbtn').onclick=openScanner;
+$('scanclose').onclick=closeScanner;
+$('scanner').onclick=e=>{if(e.target.id==='scanner')closeScanner()};
+$('manualcode').onkeydown=e=>{if(e.key==='Enter'){const v=$('manualcode').value.replace(/\D/g,'');if(v.length>=8)gotCode(v);else $('scanmsg').textContent='Barcodes have 8 to 14 digits.'}};
+$('scanfile').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;$('scanmsg').textContent='Reading the photo…';
+  try{await loadScanner();const t=new Html5Qrcode('reader-file',scanOpts());const code=await t.scanFile(f,false);try{t.clear()}catch(x){}gotCode(code)}
+  catch(x){$('scanmsg').textContent='Couldn\'t find a barcode in that photo. Get closer, keep it flat, and use good light.'}};
+
+// ---------- shared links (?q= from the iPhone shortcut, title/text/url from Android's Share menu) ----------
+let shared=(()=>{try{const p=new URLSearchParams(location.search);const v=[p.get('q'),p.get('title'),p.get('text'),p.get('url')].filter(Boolean).join(' ').trim();if(v)history.replaceState(null,'',location.pathname);return v.slice(0,1000)}catch(e){return''}})();
+if(shared&&!me)$('err').textContent='Sign in to see prices for what you shared.';
+function runShared(){if(!shared||!me)return;const v=shared;shared='';show('recon');$('q').value=v.slice(0,200);runSearch(v)}
 
 $('day').onchange=e=>{$('app').classList.toggle('day',e.target.checked);try{localStorage.setItem('ss-day',e.target.checked?'1':'')}catch(x){}};
 try{if(localStorage.getItem('ss-day')){$('day').checked=true;$('app').classList.add('day')}}catch(x){}
