@@ -1,0 +1,20 @@
+# Manual: runs real searches (uses SerpAPI credits: about 2 per query) and prints the results.
+name: Sale Scout probe
+on:
+  workflow_dispatch:
+    inputs:
+      queries:
+        description: 'Searches, separated by |'
+        required: true
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scout/tools/probe.js
+        env:
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+          QUERIES: ${{ github.event.inputs.queries }}
