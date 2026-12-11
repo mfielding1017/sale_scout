@@ -1,0 +1,291 @@
+// Google Shopping search (SerpAPI) + match scoring for Sale Scout.
+// Scoring helpers are ported from sale_scout_api/server.js so results match the old API.
+'use strict';
+
+function normalizeRetailerSource(source) {
+  const cleaned = String(source || '')
+    .toLowerCase()
+    .replace(/\.com/g, '')
+    .replace(/[^a-z0-9]/g, '')
+    .trim();
+
+  if (cleaned.includes('nike')) return 'nike';
+  if (cleaned.includes('target')) return 'target';
+  if (cleaned.includes('walmart')) return 'walmart';
+  if (cleaned.includes('costco')) return 'costco';
+  if (cleaned.includes('finishline')) return 'finishline';
+
+  if (cleaned.includes('dicks') || cleaned.includes('dickssportinggoods')) {
+    return 'dickssportinggoods';
+  }
+
+  if (cleaned.includes('jdsports')) return 'jdsports';
+  if (cleaned.includes('snipes')) return 'snipes';
+  if (cleaned.includes('goat')) return 'goat';
+  if (cleaned.includes('stockx')) return 'stockx';
+  if (cleaned.includes('ebay')) return 'ebay';
+  if (cleaned.includes('poshmark')) return 'poshmark';
+  if (cleaned.includes('mercari')) return 'mercari';
+  if (cleaned.includes('whatnot')) return 'whatnot';
+  if (cleaned.includes('sidelineswap')) return 'sidelineswap';
+
+  return cleaned;
+}
+function cleanRetailerDisplayName(source) {
+  const key = normalizeRetailerSource(source);
+
+  const displayNames = {
+    nike: 'Nike',
+    target: 'Target',
+    walmart: 'Walmart',
+    costco: 'Costco',
+    finishline: 'Finish Line',
+    dickssportinggoods: "Dick's Sporting Goods",
+    jdsports: 'JD Sports',
+    snipes: 'SNIPES USA',
+    goat: 'GOAT',
+    stockx: 'StockX',
+    ebay: 'eBay',
+    poshmark: 'Poshmark',
+    mercari: 'Mercari',
+    whatnot: 'Whatnot',
+    sidelineswap: 'SidelineSwap',
+  };
+
+  return displayNames[key] || String(source || '').replace(/\s+/g, ' ').trim();
+}
+
+function extractSkuFromText(text) {
+  const value = String(text || '').toUpperCase();
+
+  const matches = value.match(/\b[A-Z0-9]{6}-[0-9]{3}\b/g);
+
+  if (!matches || matches.length === 0) {
+    return null;
+  }
+
+  return matches.find((m) => !m.startsWith('HTTP')) || matches[0];
+}
+
+function smartMatchConfidence(query, title, source, price) {
+  const queryText = String(query || '').toLowerCase();
+  const titleText = String(title || '').toLowerCase();
+  const sourceText = String(source || '').toLowerCase();
+
+  const querySku = extractSkuFromText(query);
+  const titleSku = extractSkuFromText(title);
+
+  let score = 0;
+
+  if (querySku && titleSku && querySku === titleSku) {
+    score += 55;
+  }
+
+  if (
+    querySku &&
+    titleText.includes(querySku.toLowerCase())
+  ) {
+    score += 45;
+  }
+
+  const importantWords = queryText
+    .replace(/[^a-z0-9\s-]/g, '')
+    .split(/\s+/)
+    .filter((word) => word.length > 2)
+    .filter(
+      (word) =>
+        ![
+          'mens',
+          'womens',
+          'men',
+          'women',
+          'shoes',
+          'shoe',
+          'nike',
+          'target',
+          'walmart',
+          'costco',
+        ].includes(word)
+    );
+
+  let matchedWords = 0;
+
+  for (const word of importantWords) {
+    if (titleText.includes(word)) {
+      matchedWords++;
+    }
+  }
+
+  if (importantWords.length > 0) {
+    score += Math.round(
+      (matchedWords / importantWords.length) * 45
+    );
+  }
+
+  if (
+    queryText.includes('nike') &&
+    titleText.includes('nike')
+  ) {
+    score += 10;
+  }
+
+  if (
+    queryText.includes('target') &&
+    sourceText.includes('target')
+  ) {
+    score += 10;
+  }
+
+  if (
+    queryText.includes('walmart') &&
+    sourceText.includes('walmart')
+  ) {
+    score += 10;
+  }
+
+  if (
+    queryText.includes('costco') &&
+    sourceText.includes('costco')
+  ) {
+    score += 10;
+  }
+
+  if (
+    queryText.includes('air max') &&
+    titleText.includes('air max')
+  ) {
+    score += 10;
+  }
+
+  if (
+    queryText.includes('dunk') &&
+    titleText.includes('dunk')
+  ) {
+    score += 10;
+  }
+
+  if (
+    queryText.includes('force') &&
+    titleText.includes('force')
+  ) {
+    score += 10;
+  }
+
+  if (sourceText.includes('target')) score += 8;
+  if (sourceText.includes('walmart')) score += 8;
+  if (sourceText.includes('costco')) score += 8;
+  if (sourceText.includes('nike')) score += 8;
+
+  if (
+    titleText.includes('kids') ||
+    titleText.includes('baby') ||
+    titleText.includes('toddler')
+  ) {
+    score -= 15;
+  }
+
+  if (
+    titleText.includes('used') ||
+    titleText.includes('pre-owned')
+  ) {
+    score -= 18;
+  }
+
+  if (
+    titleText.includes('refurbished') ||
+    titleText.includes('renewed') ||
+    titleText.includes('open box')
+  ) {
+    score -= 20;
+  }
+
+  if (price < 2) {
+    score -= 20;
+  }
+
+  return Math.max(0, Math.min(100, score));
+}
+
+
+const WARN_WORDS = [
+  [/\b(kids|grade school|youth|toddler|baby)\b/, 'Kids size risk'],
+  [/\b(used|pre-owned|preowned)\b/, 'May be used'],
+  [/\b(refurbished|renewed|open box)\b/, 'May be refurbished'],
+];
+
+// Searches every store through Google Shopping and returns one best listing
+// per store, cheapest confident match first. fetchImpl is injectable for tests.
+async function searchShopping(q, apiKey, fetchImpl = fetch) {
+  const url =
+    'https://serpapi.com/search.json?engine=google_shopping&gl=us&hl=en' +
+    `&q=${encodeURIComponent(q)}&api_key=${encodeURIComponent(apiKey)}`;
+  const res = await fetchImpl(url);
+  const data = await res.json();
+  if (data.error) throw new Error('Search provider: ' + data.error);
+
+  const byStore = {};
+  for (const item of data.shopping_results || []) {
+    const title = String(item.title || '').trim();
+    const rawSource = item.source || '';
+    const price =
+      typeof item.extracted_price === 'number'
+        ? item.extracted_price
+        : parseFloat(String(item.price || '').replace(/[^0-9.]/g, ''));
+    if (!title || !rawSource || !(price > 0)) continue;
+
+    const key = normalizeRetailerSource(rawSource);
+    const confidence = smartMatchConfidence(q, title, rawSource, price);
+    if (confidence < 25) continue; // lower than the old API's 35: its scoring favors a few big stores
+    const lower = title.toLowerCase();
+    const deal = {
+      title,
+      price: Math.round(price * 100) / 100,
+      source: cleanRetailerDisplayName(rawSource).replace(/\.com\b/i, '').replace(/\s+-\s+.*$/, '').trim(),
+      link:
+        item.link || item.product_link ||
+        `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(title + ' ' + rawSource)}`,
+      thumbnail: item.thumbnail || '',
+      confidence,
+      warn: WARN_WORDS.filter(([re]) => re.test(lower)).map(([, w]) => w),
+    };
+    const ex = byStore[key];
+    if (!ex || deal.confidence > ex.confidence || (deal.confidence === ex.confidence && deal.price < ex.price)) {
+      byStore[key] = deal;
+    }
+  }
+
+  let deals = Object.values(byStore);
+  if (deals.length >= 3) {
+    // Drop listings far from the typical price (accessories, bundles, wrong item).
+    const prices = deals.map((d) => d.price).sort((a, b) => a - b);
+    const median = prices[Math.floor(prices.length / 2)];
+    deals = deals.filter((d) => d.price >= median * 0.45 && d.price <= median * 2.2);
+  }
+  // Confident matches rank first, so a cheap wrong listing never becomes the best price.
+  // The bar scales with the best match, since scores run lower outside sneakers.
+  const top = Math.max(0, ...deals.map((d) => d.confidence));
+  for (const d of deals) d.sure = d.confidence >= Math.min(60, top - 15);
+  deals.sort((a, b) => (b.sure - a.sure) || a.price - b.price);
+  return deals.slice(0, 15);
+}
+
+// Turns a pasted product link into search words.
+function queryFromUrl(u) {
+  try {
+    const x = new URL(u);
+    const path = decodeURIComponent(x.pathname);
+    const sku = (path.toUpperCase().match(/\b[A-Z0-9]{6}-[0-9]{3}\b/) || [])[0];
+    const words = path.replace(sku ? new RegExp(sku, 'i') : /$^/, ' ')
+      .replace(/\.(html?|aspx?)$/, '')
+      .split(/[\/\-_+]/)
+      .filter((w) => w && !/^\d{5,}$/.test(w) && !/^(p|dp|t|ip|product|products|item|site|a|en|us|shop|pd)$/i.test(w))
+      .filter((w) => !/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])\w+$/.test(w) && !/^B0[A-Z0-9]{8}$/.test(w)) // IDs like 5QFp5Z, Amazon ASINs
+      .slice(0, 10)
+      .join(' ');
+    return (sku ? words + ' ' + sku : words).replace(/\s+/g, ' ').trim();
+  } catch (e) {
+    return u;
+  }
+}
+
+module.exports = { searchShopping, queryFromUrl, smartMatchConfidence };

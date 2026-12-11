@@ -12,17 +12,56 @@
     }
   },
   "hosting": {
-    "public": "build/web",
+    "public": "scout/public",
     "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
+      "**/.*"
     ],
     "rewrites": [
+      {
+        "source": "/api/search",
+        "function": {
+          "functionId": "search",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/scan",
+        "function": {
+          "functionId": "scanNow",
+          "region": "us-central1"
+        }
+      },
       {
         "source": "**",
         "destination": "/index.html"
       }
+    ],
+    "headers": [
+      {
+        "source": "/firebase-messaging-sw.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/index.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      }
     ]
-  }
+  },
+  "functions": [
+    {
+      "source": "scout/functions",
+      "codebase": "scout",
+      "runtime": "nodejs22"
+    }
+  ]
 }

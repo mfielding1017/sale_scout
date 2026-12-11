@@ -11,6 +11,19 @@ Sale Scout is a price-tracking app with two independently-deployed halves:
 
 The two communicate over plain HTTP GET requests. The client owns all state (in Firestore); the API is stateless except for sending FCM pushes.
 
+## New app: `scout/` (Dec 2026) — this is what's live on Firebase Hosting
+
+`scout/` replaces the Flutter client and the Render API. The Flutter code and `sale_scout_api/` are kept for reference but are no longer deployed by anything here.
+
+- `scout/public/` — the web app (single `index.html`, Firebase JS SDK compat 10.12.2). Served at https://sale-scout-ff2a5.web.app. Theme: olive drab + coyote tan, matching the Time Trace range app.
+- `scout/functions/` — Firebase Functions (2nd gen, Node 22, codebase `scout`):
+  - `search` → `/api/search?q=` (hosting rewrite). Requires a Firebase ID token. Google Shopping via SerpAPI (`SERPAPI_KEY` Firebase secret). Results cached 30 min in `searchCache/{sha1}`.
+  - `scanNow` → `POST /api/scan`. Re-checks the caller's items.
+  - `hourlyScan` — every 60 min, scans every user with `scoutCount > 0`, writes alerts, sends FCM push to `scoutTokens`.
+  - `search.js` (scoring, ported from `sale_scout_api/server.js`) and `scan.js` (drop detection) are pure and testable without Firebase.
+- Data lives on the same `users/{uid}` doc as the old app, in separate fields: `scoutItems`, `scoutCount`, `scoutAlerts`, `scoutUnread`, `scoutOnlyTarget`, `scoutTokens`, `scoutLastScan`. Don't touch the old app's `trackedItems`/`alertHistory`.
+- Deploy: `.github/workflows/deploy-scout.yml` on push to `main` (paths `scout/**`, `firebase.json`). Needs GitHub secrets `FIREBASE_SERVICE_ACCOUNT_SALE_SCOUT` and `SERPAPI_KEY`; `scout/setup-cloudshell.sh` creates both. Project must be on the Blaze plan.
+
 ## Commands
 
 ### Flutter client (run from repo root)

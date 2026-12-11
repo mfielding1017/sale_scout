@@ -1,0 +1,40 @@
+# Publishes the Sale Scout app (scout/public) and its cloud functions (scout/functions)
+# to Firebase project sale-scout-ff2a5 whenever they change on main.
+name: Deploy Sale Scout
+on:
+  push:
+    branches: [main]
+    paths: ['scout/**', 'firebase.json', '.github/workflows/deploy-scout.yml']
+  workflow_dispatch:
+concurrency: deploy-scout
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT: sale-scout-ff2a5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install function dependencies
+        run: npm install --omit=dev
+        working-directory: scout/functions
+      - name: Sign in to Google Cloud
+        run: |
+          echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_SALE_SCOUT }}' > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - name: Store the SerpAPI key as a Firebase secret
+        env:
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+        run: |
+          if [ -n "$SERPAPI_KEY" ]; then
+            printf '%s' "$SERPAPI_KEY" | npx -y firebase-tools@14 functions:secrets:set SERPAPI_KEY --data-file=- --project "$PROJECT" --force --non-interactive
+          fi
+      - name: Deploy
+        run: npx -y firebase-tools@14 deploy --only hosting,functions:scout --project "$PROJECT" --force --non-interactive
+      - name: Remove old secret versions
+        run: npx -y firebase-tools@14 functions:secrets:prune --project "$PROJECT" --force --non-interactive || true
+      - name: Clean up
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
