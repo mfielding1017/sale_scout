@@ -156,6 +156,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
   <div class="set">
     <label>Daylight mode<input type="checkbox" class="tg" id="day"></label>
     <label>Push alerts on this device<input type="checkbox" class="tg" id="push"></label>
+    <label>Only show major stores<input type="checkbox" class="tg" id="majorOnly" checked></label>
     <label>Only alert at my target price<input type="checkbox" class="tg" id="onlyTarget"></label>
   </div>
   <button class="btn ghost" id="out">Sign out</button>
@@ -199,6 +200,14 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
 .board .p b{font:700 19px "Barlow Condensed"}
 .board .flag{font-size:12px;font-weight:700;color:var(--olive)}
 .board .up{font-size:12px;color:var(--soft)}
+.board .p{flex:none;white-space:nowrap}
+.others{margin:-4px 0 12px}
+.others summary{cursor:pointer;padding:12px 14px;border:1px dashed var(--line);border-radius:8px;color:var(--soft);font-weight:600;font-size:14px;list-style:none;min-height:44px}
+.others summary::-webkit-details-marker{display:none}
+.others summary::before{content:'▸ ';color:var(--acc)}
+.others[open] summary::before{content:'▾ '}
+.others .hint{display:block;font-weight:500;font-size:13px;color:var(--gold);margin-top:2px}
+.others .board{margin-top:8px;opacity:.92}
 .board .oos{color:var(--red);font-size:12px;font-weight:700}
 .board a{color:var(--ink);text-decoration:none;display:contents}
 .fig{position:relative;height:120px;margin:8px 0 2px}
@@ -216,6 +225,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
     <div class="fig"><svg id="chart"></svg></div>
     <div class="note" id="plow"></div>
     <ul class="board" id="board"></ul>
+    <details class="others" id="others" hidden></details>
     <div class="tgt"><input class="fld" id="target" inputmode="decimal" placeholder="Target price (optional)" aria-label="Target price"><button class="btn" id="track" style="width:auto;padding:0 18px">Track it</button></div>
     <p class="note">Prices from Google Shopping. Tap a store to open it. Shipping and tax not included. Some store links are affiliate links: Sale Scout may earn a commission when you buy, at no extra cost to you.</p>
     <button class="btn ghost" id="untrack" hidden>Stop tracking</button>
@@ -266,7 +276,7 @@ function bestTitle(deals,q){const top=[...deals].sort((a,b)=>((a.warn||[]).lengt
 // ---------- Firestore ----------
 const userDoc=()=>db.collection('users').doc(me.uid);
 function listen(){if(unsub)unsub();unsub=userDoc().onSnapshot(sn=>{const d=sn.data()||{};const prevAlerts=alerts.length;
-  items=d.scoutItems||[];alerts=d.scoutAlerts||[];unread=d.scoutUnread||0;lastScan=d.scoutLastScan||0;$('onlyTarget').checked=!!d.scoutOnlyTarget;
+  items=d.scoutItems||[];alerts=d.scoutAlerts||[];unread=d.scoutUnread||0;lastScan=d.scoutLastScan||0;$('onlyTarget').checked=!!d.scoutOnlyTarget;showAll=!!d.scoutAllStores;$('majorOnly').checked=!showAll;
   if(prevAlerts&&alerts.length>prevAlerts&&!scanning)toast('<b>Price drop:</b>&nbsp;'+esc(alerts[0].name)+' now '+fmt(alerts[0].to));
   pushState(d);render()},e=>toast('Could not load your items: '+esc(e.message)))}
 async function save(extra){try{await userDoc().set({scoutItems:items,scoutCount:items.length,...(extra||{}),updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true})}catch(e){toast('Could not save: '+esc(e.message))}}
@@ -303,13 +313,25 @@ $('chips').innerHTML=['Nike Air Force 1 07 white','AirPods Pro 2','Stanley Quenc
 $('chips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;$('q').value=b.textContent;runSearch(b.textContent)};
 
 // ---------- price board ----------
-function openItem(it,saved){cur={...it,saved};const d=it.deals,b=d[0];
+let showAll=false; // Settings: "Only show major stores" off
+function row(s,i,b,isBest){return `<li class="${isBest?'win':''}"><a href="${esc(safeUrl(s.link))}" target="_blank" rel="noopener sponsored">
+    <div><div class="st">${esc(s.source)}</div><div class="meta">${s.ship>0?'+'+fmt(s.ship)+' shipping · ':''}${s.sure===false?'<span style="color:var(--gold)">Possible match, check the listing</span> · ':s.warn&&s.warn.length?'<span style="color:var(--gold)">'+esc(s.warn[0])+'</span> · ':''}${esc(String(s.title||'').slice(0,70))}</div></div>
+    <div class="p"><b class="money">${fmt(s.price)}</b><br>${isBest?'<span class="flag">Best price</span>':s.price>=b.price?`<span class="up money">+${fmt(s.price-b.price)}</span>`:`<span class="up money">${fmt(b.price-s.price)} less</span>`}</div></a></li>`}
+function openItem(it,saved){cur={...it,saved};const d=it.deals;
+  // Major stores first; everything else folds under "Other sellers" unless the user shows all.
+  const known=d.some(x=>'major' in x);
+  const majors=known?d.filter(x=>x.major&&x.sure!==false):d;
+  const split=!showAll&&known&&majors.length>0&&majors.length<d.length;
+  const top=split?majors:d, rest=split?d.filter(x=>!majors.includes(x)):[], b=top[0];
   $('pname').textContent=it.title;$('pcat').textContent=saved?'Tracked · last checked '+new Date(it.checked||it.history[it.history.length-1].t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Search: '+it.query;
-  $('pbest').textContent=fmt(b.price);$('pwhere').innerHTML=`lowest at <em>${esc(b.source)}</em><br>${d.length} store${d.length>1?'s':''} found`;
+  $('pbest').textContent=fmt(b.price);$('pwhere').innerHTML=`lowest at <em>${esc(b.source)}</em><br>${top.length} ${split?'major ':''}store${top.length>1?'s':''}${rest.length?` · ${rest.length} other seller${rest.length>1?'s':''}`:''}`;
   const h=it.history.map(x=>x.p);$('plow').textContent=h.length>1?`Tracked range ${fmt(Math.min(...h))} – ${fmt(Math.max(...h))} over ${h.length} checks.`:'Price history builds up with each scan.';
-  $('board').innerHTML=d.map((s,i)=>`<li class="${i===0?'win':''}"><a href="${esc(safeUrl(s.link))}" target="_blank" rel="noopener sponsored">
-    <div><div class="st">${esc(s.source)}</div><div class="meta">${s.ship>0?'+'+fmt(s.ship)+' shipping · ':''}${esc(s.title.slice(0,70))}${s.warn&&s.warn.length?' · <span style="color:var(--gold)">'+esc(s.warn[0])+'</span>':''}</div></div>
-    <div class="p"><b class="money">${fmt(s.price)}</b><br>${i===0?'<span class="flag">Best price</span>':`<span class="up money">+${fmt(s.price-b.price)}</span>`}</div></a></li>`).join('');
+  let html=top.map((s,i)=>row(s,i,b,i===0)).join('');
+  $('board').innerHTML=html;
+  if(rest.length){const cheap=rest.filter(x=>x.sure!==false&&x.price<b.price-0.99).sort((x,y)=>x.price-y.price)[0];
+    $('others').innerHTML=`<summary>Other sellers (${rest.length})${cheap?`<span class="hint">${fmt(b.price-cheap.price)} less at ${esc(cheap.source)}, not a major store</span>`:''}</summary><ul class="board">${rest.map((s,i)=>row(s,i,b,false)).join('')}</ul>`;
+    $('others').hidden=false;$('others').open=false}
+  else{$('others').hidden=true;$('others').innerHTML=''}
   $('target').value=it.target||'';$('track').textContent=saved?'Update':'Track it';$('untrack').hidden=!saved;
   $('sheet').classList.add('on');requestAnimationFrame(draw)}
 $('close').onclick=()=>$('sheet').classList.remove('on');
@@ -347,6 +369,7 @@ async function scan(){if(scanning)return;if(!items.length){toast('Nothing to sca
   catch(e){toast(esc(e.message))}
   finally{scanning=false;$('scan').classList.remove('busy');$('cd').textContent='now'}}
 $('scan').onclick=()=>scan();
+$('majorOnly').onchange=e=>{showAll=!e.target.checked;userDoc().set({scoutAllStores:showAll},{merge:true}).catch(()=>{})};
 $('onlyTarget').onchange=e=>userDoc().set({scoutOnlyTarget:e.target.checked},{merge:true}).catch(()=>{});
 
 // ---------- push alerts (works with the app closed) ----------

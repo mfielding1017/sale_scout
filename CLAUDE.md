@@ -21,6 +21,7 @@ The two communicate over plain HTTP GET requests. The client owns all state (in 
   - `scanNow` → `POST /api/scan`. Re-checks the caller's items.
   - `hourlyScan` — every 12 hours (name kept from when it was hourly), scans every user with `scoutCount > 0`, writes alerts, sends FCM push to `scoutTokens`.
   - `search.js` (scoring, ported from `sale_scout_api/server.js`) and `scan.js` (drop detection) are pure and testable without Firebase.
+- Major stores: `search.js` `isMajor()` (MAJOR set + brand's own store). `sortDeals` ranks major+confident first; the app shows them on top and folds the rest under "Other sellers" unless the user turns off Settings → Only show major stores (`scoutAllStores`).
 - Affiliate links: `scout/functions/affiliates.js` holds the IDs (Amazon `amazonTag`, Impact tracking-link bases for Walmart/Target/Best Buy). Empty = plain links. Deals are tagged on the way out of `cachedSearch`; the cache keeps plain links. The app shows an affiliate disclosure (required by Amazon/FTC) on the price board and in Settings.
 - Firestore rules: `scout/firestore.rules` (owner-only `users/{uid}`), deployed by the workflow. The old test-mode rules expired 2026-06-20.
 - Data lives on the same `users/{uid}` doc as the old app, in separate fields: `scoutItems`, `scoutCount`, `scoutAlerts`, `scoutUnread`, `scoutOnlyTarget`, `scoutTokens`, `scoutLastScan`. Don't touch the old app's `trackedItems`/`alertHistory`.

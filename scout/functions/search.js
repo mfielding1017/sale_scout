@@ -326,29 +326,54 @@ async function lookupStores(q, apiKey, { token = '', fetchImpl = fetch } = {}) {
   if (token) {
     try {
       const r = await productStores(token, apiKey, fetchImpl);
-      if (r.deals.length) return { deals: sortDeals(r.deals), token, title: r.title };
+      if (r.deals.length) return { deals: sortDeals(r.deals, r.title), token, title: r.title };
     } catch (e) {
       // token went stale: fall through to a fresh search
     }
   }
   const listings = await searchShopping(q, apiKey, fetchImpl);
   const pick = [...listings].sort((a, b) => (b.sure - a.sure) || b.confidence - a.confidence).find((d) => d.token);
-  if (!pick) return { deals: listings, token: '', title: '' };
+  if (!pick) return { deals: sortDeals(listings, q), token: '', title: '' };
   let stores = { deals: [], title: '' };
   try {
     stores = await productStores(pick.token, apiKey, fetchImpl);
   } catch (e) {
-    return { deals: listings, token: '', title: '' };
+    return { deals: sortDeals(listings, q), token: '', title: '' };
   }
   const have = new Set(stores.deals.map((d) => normalizeRetailerSource(d.source)));
   const extra = listings.filter((d) => !have.has(normalizeRetailerSource(d.source)));
   // Individual listings (resale, marketplaces) rank below the verified store prices.
   if (stores.deals.length) for (const d of extra) d.sure = false;
-  return { deals: sortDeals([...stores.deals, ...extra]), token: pick.token, title: stores.title };
+  return { deals: sortDeals([...stores.deals, ...extra], stores.title), token: pick.token, title: stores.title };
 }
 
-function sortDeals(deals) {
-  return deals.sort((a, b) => (b.sure - a.sure) || a.price - b.price).slice(0, 20);
+// Well-known stores, by normalizeRetailerSource() key. These rank first: people trust
+// them, and most run affiliate programs.
+const MAJOR = new Set([
+  'amazon', 'walmart', 'target', 'bestbuy', 'costco', 'samsclub', 'bjs', 'homedepot', 'lowes',
+  'macys', 'kohls', 'nordstrom', 'jcpenney', 'dickssportinggoods', 'academy', 'rei', 'scheels',
+  'nike', 'adidas', 'footlocker', 'finishline', 'jdsports', 'champssports', 'dsw', 'zappos',
+  'apple', 'samsung', 'dell', 'hp', 'lenovo', 'microsoft', 'bhphotovideo', 'bh', 'newegg',
+  'gamestop', 'staples', 'officedepot', 'wayfair', 'ikea', 'chewy', 'petsmart', 'petco',
+  'ulta', 'ultabeauty', 'sephora', 'cvs', 'cvspharmacy', 'walgreens', 'kroger', 'meijer',
+  'barnesnoble', 'barnesandnoble', 'lego', 'gap', 'oldnavy', 'uniqlo', 'hm', 'tjmaxx',
+  'marshalls', 'crateandbarrel', 'williamssonoma', 'potterybarn', 'qvc', 'hsn', 'verizon', 'att',
+]);
+
+// Major if it's on the list, or it's the brand's own store (source "Dyson" for a Dyson product).
+function isMajor(source, productTitle = '') {
+  const key = normalizeRetailerSource(source).replace(/(store|shop|official|us|usa)$/g, '');
+  if (MAJOR.has(key) || key.startsWith('bhphoto')) return true;
+  const brand = String(productTitle).trim().split(/\s+/)[0] || '';
+  const b = brand.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return b.length >= 3 && key.startsWith(b);
 }
 
-module.exports = { searchShopping, productStores, lookupStores, queryFromUrl, smartMatchConfidence };
+// Order: major stores with a confident match, then other confident matches, then the rest.
+function sortDeals(deals, productTitle = '') {
+  for (const d of deals) d.major = isMajor(d.source, productTitle || d.title);
+  const tier = (d) => (d.sure && d.major ? 0 : d.sure ? 1 : 2);
+  return deals.sort((a, b) => tier(a) - tier(b) || a.price - b.price).slice(0, 20);
+}
+
+module.exports = { searchShopping, productStores, lookupStores, queryFromUrl, smartMatchConfidence, isMajor, sortDeals };
