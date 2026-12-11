@@ -49,6 +49,7 @@ button{cursor:pointer;border:0;background:none}
 .row{display:flex;gap:10px;width:100%}
 .err{color:var(--red);font-size:14px;min-height:20px;margin:0}
 .swap{color:var(--soft);font-size:14px}
+.btn.apple{background:#000;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;text-transform:none;letter-spacing:0;font-size:16px;margin-top:-2px}
 .btn.google{background:#fff;color:#1f1f1f;display:flex;align-items:center;justify-content:center;gap:10px;text-transform:none;letter-spacing:0;font-size:16px}
 .or{width:100%;display:flex;align-items:center;gap:10px;color:var(--soft);font-size:13px}.or::before,.or::after{content:'';flex:1;height:1px;background:var(--line)}.swap b{color:var(--acc)}
 </style>
@@ -57,6 +58,7 @@ button{cursor:pointer;border:0;background:none}
   <h1 class="brand">SALE SCOUT</h1>
   <p class="tag">We scout the sale for you</p>
   <button class="btn google" id="google" type="button"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button>
+  <button class="btn apple" id="apple" type="button" hidden><svg width="18" height="20" viewBox="0 0 17 20" aria-hidden="true"><path fill="currentColor" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.8-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.5 4.8 1.8 5.9.9 7.5c-1.9 3.3-.5 8.1 1.3 10.8.9 1.3 2 2.7 3.3 2.7 1.3-.1 1.8-.9 3.4-.9 1.6 0 2 .9 3.4.8 1.4 0 2.3-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.8-1-2.8-4.7zM11.6 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>Continue with Apple</button>
   <div class="or"><span>or use email</span></div>
   <input class="fld" id="email" type="email" placeholder="Email" autocomplete="email">
   <input class="fld" id="pw" type="password" placeholder="Password" autocomplete="current-password">
@@ -178,7 +180,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
   </div>
   <div class="row" style="margin-bottom:12px"><button class="btn ghost" id="fbopen" type="button">Send feedback or an idea</button></div>
   <div class="row" style="margin-bottom:12px" id="ownerrow" hidden><button class="btn ghost" id="adminopen" type="button">Owner: stats &amp; feedback</button></div>
-  <details class="set" style="padding:12px 16px">
+  <details class="set" style="padding:12px 16px" id="sharehelp">
     <summary style="cursor:pointer;font-weight:600;min-height:30px">Add Sale Scout to your Share menu</summary>
     <p class="note"><b>iPhone</b> (one-time setup, about a minute):</p>
     <ol class="note" style="padding-left:20px;margin:4px 0 8px">
@@ -202,6 +204,8 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
     <label>Only alert at my target price<input type="checkbox" class="tg" id="onlyTarget"></label>
   </div>
   <button class="btn ghost" id="out">Sign out</button>
+  <div class="row" style="margin-top:10px"><button class="btn ghost" id="delacct" type="button" style="color:var(--red);border-color:var(--red)">Delete my account</button></div>
+  <p class="note"><a href="/support.html" target="_blank" rel="noopener" style="color:var(--acc)">Help &amp; contact</a> · <a href="/privacy.html" target="_blank" rel="noopener" style="color:var(--acc)">Privacy policy</a></p>
   <p class="note">Prices come from Google Shopping. Sale Scout re-checks your items twice a day, even when the app is closed.</p>
   <p class="note">Some store links are affiliate links, so Sale Scout may earn a commission on purchases at no extra cost to you. As an Amazon Associate, Sale Scout earns from qualifying purchases.</p>
 </section>
@@ -412,6 +416,14 @@ select.fld{appearance:auto}
     <button class="btn ghost" id="fullcancel" type="button">Not now</button>
   </div>
 </div>
+<div class="modal" id="delmodal" hidden role="dialog" aria-modal="true" aria-label="Delete account">
+  <div class="mbox">
+    <h3>Delete your account?</h3>
+    <p class="note" style="margin:0">This removes your account, everything you track, your watchlist, purchases you're watching, gift lists you made, your spot on other lists, and deal links you shared. It can't be undone.</p>
+    <label class="lbl">Type DELETE to confirm<input class="fld" id="delconfirm" autocomplete="off" autocapitalize="characters"></label>
+    <div class="row"><button class="btn ghost" id="delcancel" type="button" style="flex:0 0 110px">Cancel</button><button class="btn" id="delgo" type="button" style="background:var(--red);color:#fff">Delete everything</button></div>
+  </div>
+</div>
 <div class="modal" id="pmmodal" hidden role="dialog" aria-modal="true" aria-label="Price match proof">
   <div class="mbox pmproof" id="pmbox"></div>
 </div>
@@ -460,6 +472,8 @@ const fmt=n=>'$'+(Math.round(n*100)%100?(Math.round(n*100)/100).toFixed(2):Math.
 const safeUrl=u=>/^https?:\/\//i.test(u||'')?u:'#';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const APP_URL='https://sale-scout-ff2a5.web.app';
+// Inside the App Store / Google Play app (the native shell adds "SaleScoutApp" to the user agent).
+const NATIVE=/SaleScoutApp/.test(navigator.userAgent),PLAT=NATIVE?(/android/i.test(navigator.userAgent)?'android':'ios'):'web';
 let bonus=0,isOwner=false;const limit=()=>5+Math.min(10,bonus);
 let popUnsub=null,popItems=[];
 let lastFit={g:'',size:''};
@@ -500,7 +514,7 @@ $('signin').onclick=async()=>{const e=$('email').value.trim(),p=$('pw').value;$(
 $('pw').onkeydown=e=>{if(e.key==='Enter')$('signin').click()};
 $('forgot').onclick=async()=>{const e=$('email').value.trim();if(!e){$('err').textContent='Type your email first, then tap Forgot password.';return}try{await auth.sendPasswordResetEmail(e);$('err').textContent='Reset link sent to '+e}catch(x){$('err').textContent=x.message}};
 auth.onAuthStateChanged(async u=>{me=u;const on=!!u;$('login').style.display=on?'none':'flex';['top','main','tabs'].forEach(i=>$(i).hidden=!on);if(on){$('who').textContent=u.email;listen();listenPopular();setTimeout(runShared,400)}else{if(unsub){unsub();unsub=null}if(listUnsub){listUnsub();listUnsub=null;lists=[]}}});
-$('out').onclick=()=>auth.signOut();
+$('out').onclick=async()=>{if(NATIVE)nativeSignOut();auth.signOut()};
 
 // ---------- tabs ----------
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
@@ -635,9 +649,9 @@ async function enablePush(){
   myToken=await firebase.messaging().getToken({vapidKey:VAPID,serviceWorkerRegistration:reg});
   await userDoc().set({scoutTokens:firebase.firestore.FieldValue.arrayUnion(myToken)},{merge:true});
   toast('<b>Push alerts on.</b>&nbsp;You\'ll get a notification when a price drops.');return true}
-$('push').onchange=async e=>{if(e.target.checked){try{if(!await enablePush())e.target.checked=false}catch(x){e.target.checked=false;toast('Could not turn on push: '+esc(x.message))}}
+$('push').onchange=async e=>{if(e.target.checked){try{if(!await (NATIVE?enablePushNative():enablePush()))e.target.checked=false}catch(x){e.target.checked=false;toast('Could not turn on push: '+esc(x.message))}}
   else if(myToken){await userDoc().set({scoutTokens:firebase.firestore.FieldValue.arrayRemove(myToken)},{merge:true});myToken=null}};
-try{if('Notification' in window&&Notification.permission==='granted'&&'serviceWorker' in navigator)navigator.serviceWorker.getRegistration('/firebase-messaging-sw.js').then(reg=>{if(reg&&me)return firebase.messaging().getToken({vapidKey:VAPID,serviceWorkerRegistration:reg}).then(t=>{myToken=t})}).catch(()=>{})}catch(e){}
+try{if(!NATIVE&&'Notification' in window&&Notification.permission==='granted'&&'serviceWorker' in navigator)navigator.serviceWorker.getRegistration('/firebase-messaging-sw.js').then(reg=>{if(reg&&me)return firebase.messaging().getToken({vapidKey:VAPID,serviceWorkerRegistration:reg}).then(t=>{myToken=t})}).catch(()=>{})}catch(e){}
 
 // ---------- popular items (product names and counts only, rebuilt with each scheduled scan) ----------
 function listenPopular(){if(popUnsub)return;popUnsub=db.collection('stats').doc('popular').onSnapshot(sn=>{popItems=(sn.data()||{}).items||[];renderPopular()},()=>{})}
@@ -653,7 +667,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#board a, #others a')
 // ---------- Google sign-in ----------
 const gprov=new firebase.auth.GoogleAuthProvider();gprov.setCustomParameters({prompt:'select_account'});
 function authErr(x){const c=x&&x.code||'';if(/popup-closed|cancelled-popup/.test(c))return'';if(/operation-not-allowed/.test(c))return"Google sign-in isn't switched on yet. Use email for now.";if(/account-exists-with-different-credential/.test(c))return'That email already has a Sale Scout password. Sign in with email below.';return(x&&x.message)||'Sign-in failed. Try again.'}
-$('google').onclick=async()=>{$('err').textContent='';try{await auth.signInWithPopup(gprov)}catch(x){if(/popup-blocked|operation-not-supported|web-storage-unsupported/.test(x.code||'')){try{await auth.signInWithRedirect(gprov)}catch(y){$('err').textContent=authErr(y)}}else $('err').textContent=authErr(x)}};
+$('google').onclick=async()=>{$('err').textContent='';if(NATIVE)return nativeSignIn('google');try{await auth.signInWithPopup(gprov)}catch(x){if(/popup-blocked|operation-not-supported|web-storage-unsupported/.test(x.code||'')){try{await auth.signInWithRedirect(gprov)}catch(y){$('err').textContent=authErr(y)}}else $('err').textContent=authErr(x)}};
 auth.getRedirectResult().catch(x=>{$('err').textContent=authErr(x)});
 
 // ---------- first visit: invite credit, owner check, walkthrough ----------
@@ -714,7 +728,7 @@ async function openScanner(){scanned=false;$('scanner').hidden=false;$('manualco
 async function closeScanner(){try{if(qr){if(qr.isScanning)await qr.stop();qr.clear()}}catch(e){}qr=null;$('scanner').hidden=true}
 async function gotCode(text){const code=String(text||'').replace(/\D/g,'');if(scanned||$('scanner').hidden||code.length<8||code.length>14)return;scanned=true;try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
   await closeScanner();$('q').value=code;runSearch(code)}
-$('scanbtn').onclick=openScanner;
+$('scanbtn').onclick=()=>NATIVE?scanNative():openScanner();
 $('scanclose').onclick=closeScanner;
 $('scanner').onclick=e=>{if(e.target.id==='scanner')closeScanner()};
 $('manualcode').onkeydown=e=>{if(e.key==='Enter'){const v=$('manualcode').value.replace(/\D/g,'');if(v.length>=8)gotCode(v);else $('scanmsg').textContent='Barcodes have 8 to 14 digits.'}};
@@ -933,6 +947,45 @@ $('fullinvite').onclick=()=>{$('fullmodal').hidden=true;$('invite').click()};
 $('fullwatch').onclick=async()=>{$('fullmodal').hidden=true;if(cur&&await addWatch(cur)){$('sheet').classList.remove('on');toast('<b>Saved</b>&nbsp;to your watchlist. It\'s under Tracked.');render()}};
 $('fullcancel').onclick=()=>{$('fullmodal').hidden=true};
 $('fullmodal').addEventListener('click',e=>{if(e.target.id==='fullmodal')$('fullmodal').hidden=true});
+
+// ---------- delete account ----------
+$('delacct').onclick=()=>{$('delconfirm').value='';$('delmodal').hidden=false};
+$('delcancel').onclick=()=>{$('delmodal').hidden=true};
+$('delmodal').addEventListener('click',e=>{if(e.target.id==='delmodal')$('delmodal').hidden=true});
+$('delgo').onclick=async()=>{if($('delconfirm').value.trim().toUpperCase()!=='DELETE'){toast('Type DELETE to confirm.');return}
+  $('delgo').disabled=true;
+  try{await api('/api/account',{post:true,body:{action:'delete',confirm:'DELETE'}});$('delmodal').hidden=true;
+    if(listUnsub){listUnsub();listUnsub=null}if(unsub){unsub();unsub=null}
+    try{localStorage.removeItem('ss-ref');localStorage.removeItem('ss-list')}catch(e){}
+    await auth.signOut().catch(()=>{});toast('Your account was deleted.',6000)}
+  catch(x){toast(esc(x.message),6000)}finally{$('delgo').disabled=false}};
+
+// ---------- phone app: native sign-in, push alerts and barcode scanner ----------
+// The shell loads this site; @capacitor/core connects these calls to the native plugins.
+let capCore=null;
+const nplugin=async n=>{if(!capCore)capCore=import('https://cdn.jsdelivr.net/npm/@capacitor/core@8/+esm');return{p:(await capCore).registerPlugin(n)}};
+async function nativeSignIn(kind){$('err').textContent='';const btn=$(kind==='apple'?'apple':'google');btn.disabled=true;
+  try{const FA=(await nplugin('FirebaseAuthentication')).p;
+    if(kind==='apple'){const r=await FA.signInWithApple({skipNativeAuth:true});const c=r.credential||{};
+      await auth.signInWithCredential(new firebase.auth.OAuthProvider('apple.com').credential({idToken:c.idToken,rawNonce:c.nonce}))}
+    else{const r=await FA.signInWithGoogle({skipNativeAuth:true});await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential((r.credential||{}).idToken))}}
+  catch(x){const m=String(x&&x.message||'');if(!/cancel|canceled|cancelled|12501/i.test(m))$('err').textContent=authErr(x)||'Sign-in failed. Try again, or use email.'}
+  finally{btn.disabled=false}}
+function nativeSignOut(){nplugin('FirebaseAuthentication').then(w=>w.p.signOut()).catch(()=>{})}
+async function enablePushNative(){const FM=(await nplugin('FirebaseMessaging')).p;let p=await FM.checkPermissions();if(p.receive!=='granted')p=await FM.requestPermissions();
+  if(p.receive!=='granted'){toast("Notifications are off for Sale Scout. Turn them on in your phone's Settings app.",7000);return false}
+  const {token}=await FM.getToken();myToken=token;await userDoc().set({scoutTokens:firebase.firestore.FieldValue.arrayUnion(token)},{merge:true});
+  toast('<b>Push alerts on.</b>&nbsp;You\'ll get a notification when a price drops.');return true}
+async function scanNative(){try{const BS=(await nplugin('BarcodeScanner')).p;
+    if(PLAT==='android'){const m=await BS.isGoogleBarcodeScannerModuleAvailable();if(!m.available){await BS.installGoogleBarcodeScannerModule();toast('Getting the scanner ready. Try again in a few seconds.');return}}
+    else{const p=await BS.requestPermissions();if(p.camera!=='granted'&&p.camera!=='limited'){toast("Camera access is off. Turn it on for Sale Scout in your phone's Settings, or type the barcode numbers.",7000);openScanner();return}}
+    const {barcodes}=await BS.scan({formats:['EAN_13','EAN_8','UPC_A','UPC_E']});const b=barcodes&&barcodes[0];const code=String(b&&(b.rawValue||b.displayValue)||'').replace(/\D/g,'');
+    if(code.length>=8){try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}$('q').value=code;runSearch(code)}}
+  catch(x){if(!/cancel/i.test(String(x&&x.message||'')))openScanner()}}
+if(NATIVE){$('apple').hidden=PLAT!=='ios';$('apple').onclick=()=>nativeSignIn('apple');$('sharehelp').hidden=true;
+  document.documentElement.classList.add('native');
+  // already allowed notifications? keep this phone's token current
+  auth.onAuthStateChanged(u=>{if(!u)return;nplugin('FirebaseMessaging').then(async({p:FM})=>{const p=await FM.checkPermissions();if(p.receive==='granted'){const {token}=await FM.getToken();myToken=token;await userDoc().set({scoutTokens:firebase.firestore.FieldValue.arrayUnion(token)},{merge:true})}}).catch(()=>{})})}
 $('day').onchange=e=>{$('app').classList.toggle('day',e.target.checked);try{localStorage.setItem('ss-day',e.target.checked?'1':'')}catch(x){}};
 try{if(localStorage.getItem('ss-day')){$('day').checked=true;$('app').classList.add('day')}}catch(x){}
 }

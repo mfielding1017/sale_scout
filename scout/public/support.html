@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Help · Sale Scout</title><link rel="icon" href="/icon-192.png">
+<style>
+body{margin:0;background:#1a2014;color:#e6e3d3;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px 20px 60px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:18px}header img{width:52px;height:52px;border-radius:50%}
+header b{font-size:22px;letter-spacing:.06em;text-transform:uppercase}
+h1{font-size:28px;line-height:1.2;margin:8px 0 4px}h2{font-size:19px;margin:28px 0 6px;color:#c4a46a}
+a{color:#c4a46a}p,li{color:#d8d5c4}.small{color:#a8a690;font-size:14px}
+form{display:grid;gap:10px;margin-top:10px}input,textarea{width:100%;box-sizing:border-box;border-radius:6px;border:1px solid rgba(230,227,211,.2);background:#2a3321;color:#e6e3d3;padding:12px;font:16px inherit}
+textarea{min-height:130px}button{height:48px;border:0;border-radius:6px;background:#c4a46a;color:#17140d;font-weight:700;font-size:15px;cursor:pointer}
+.box{background:#232b1b;border:1px solid rgba(230,227,211,.13);border-radius:8px;padding:14px 16px;margin:12px 0}
+</style></head><body><main>
+<header><img src="/icon-192.png" alt=""><b>Sale Scout</b></header>
+<h1>Help &amp; contact</h1>
+<div class="box"><b>How does Sale Scout find prices?</b><p>It searches Google Shopping for the exact product and shows the big stores first. Shipping and tax aren't included, so check the final price at the store.</p></div>
+<div class="box"><b>How often are prices checked?</b><p>Tracked items, purchases you're watching and shared gift lists are checked twice a day, even when the app is closed. Watchlist items are checked when you tap them.</p></div>
+<div class="box"><b>How does "I bought this" work?</b><p>Some stores refund the difference if their own price drops soon after you buy. Sale Scout watches that store's price during its window and tells you when to ask. Store policies change, so the store has the final say.</p></div>
+<div class="box"><b>I'm not getting alerts.</b><p>Turn on <b>Settings → Push alerts on this device</b>. On iPhone, if you're using the website, add it to your Home Screen first. In the app, allow notifications when it asks.</p></div>
+<div class="box"><b>How do I delete my account?</b><p>Settings → Delete my account. See the <a href="/privacy.html#delete">privacy policy</a> for what gets removed.</p></div>
+<h2>Contact us</h2>
+<p>Send a question, a problem or an idea. We'll reply to the email you give.</p>
+<form id="f"><input id="em" type="email" placeholder="Your email" required maxlength="120" autocomplete="email"><textarea id="tx" placeholder="How can we help?" required maxlength="2000"></textarea><button id="go" type="submit">Send</button><p class="small" id="msg" role="status"></p></form>
+<p class="small"><a href="/privacy.html">Privacy policy</a> · <a href="/">Open Sale Scout</a></p>
+<script>
+document.getElementById('f').onsubmit=async e=>{e.preventDefault();const m=document.getElementById('msg'),b=document.getElementById('go');b.disabled=true;m.textContent='Sending…';
+ try{const r=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contact:document.getElementById('em').value.trim(),text:document.getElementById('tx').value.trim(),kind:'support'})});const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||'Could not send.');m.textContent='Thanks, it was sent. We\'ll get back to you by email.';e.target.reset()}
+ catch(x){m.textContent=x.message}finally{b.disabled=false}};
+</script>
+</main></body></html>

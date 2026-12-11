@@ -8,6 +8,7 @@
 //   dealPage    GET  /d/<id>             the public page behind a deal link
 //   feedback    POST /api/feedback       saves a note and pushes it to the owner's devices
 //   list        POST /api/list           shared gift lists: create, join, leave, rename, delete
+//   account     POST /api/account        deletes the person's account and data
 const { onRequest } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
@@ -124,6 +125,8 @@ async function sendPush(uid, tokens, alerts) {
     tokens,
     notification: { title, body },
     webpush: { fcmOptions: { link: APP_URL }, notification: { icon: APP_URL + '/icon-192.png' } },
+    apns: { payload: { aps: { sound: 'default' } } }, // phone app on iPhone
+    android: { priority: 'high', notification: { sound: 'default' } },
   });
   const dead = tokens.filter((t, i) => {
     const r = res.responses[i];
@@ -314,12 +317,14 @@ exports.dealPage = onRequest({ maxInstances: 10, timeoutSeconds: 20 }, async (re
 // ---------- feedback: saves the note and pushes it to the owner's devices ----------
 exports.feedback = onRequest({ secrets: [OWNER_EMAIL], maxInstances: 5, timeoutSeconds: 20 }, async (req, res) => {
   const user = await signedInUser(req);
-  if (!user) return res.status(401).json({ error: 'Sign in first.' });
   const body = typeof req.body === 'object' && req.body ? req.body : {};
+  // Signed-in people use the app's form; the public help page sends a reply-to email instead.
+  const contact = String(body.contact || '').trim().slice(0, 120);
+  if (!user && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) return res.status(400).json({ error: 'Enter your email so we can reply.' });
   const text = String(body.text || '').trim().slice(0, 2000);
-  const kind = body.kind === 'idea' ? 'idea' : 'problem';
+  const kind = body.kind === 'idea' ? 'idea' : body.kind === 'support' ? 'support' : 'problem';
   if (text.length < 3) return res.status(400).json({ error: 'Write a few words first.' });
-  await db.collection('feedback').add({ uid: user.uid, email: user.email || '', kind, text, at: Date.now(), ua: String(req.get('User-Agent') || '').slice(0, 200) });
+  await db.collection('feedback').add({ uid: user ? user.uid : '', email: (user && user.email) || contact, kind, text, at: Date.now(), ua: String(req.get('User-Agent') || '').slice(0, 200) });
   try {
     const email = String(OWNER_EMAIL.value() || '').trim();
     if (email && email !== 'none') {
@@ -328,7 +333,7 @@ exports.feedback = onRequest({ secrets: [OWNER_EMAIL], maxInstances: 5, timeoutS
       if (tokens.length) {
         await admin.messaging().sendEachForMulticast({
           tokens,
-          notification: { title: `Sale Scout ${kind === 'idea' ? 'idea' : 'feedback'}`, body: text.slice(0, 180) },
+          notification: { title: `Sale Scout ${kind === 'idea' ? 'idea' : kind === 'support' ? 'help request' : 'feedback'}`, body: text.slice(0, 180) },
           webpush: { fcmOptions: { link: APP_URL + '/#admin' } },
         });
       }
@@ -514,3 +519,43 @@ async function scanLists() {
   }
   return total;
 }
+
+// ---------- delete account (required by the App Store and Google Play) ----------
+// Removes the person's data: their user doc, lists they made (with claims), their spot on
+// other lists, claims they made, their deal links and feedback, then the sign-in itself.
+async function deleteAll(query) {
+  const snap = await query.get();
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const batch = db.batch();
+    snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
+}
+exports.account = onRequest({ maxInstances: 5, timeoutSeconds: 120 }, async (req, res) => {
+  const user = await signedInUser(req);
+  if (!user) return res.status(401).json({ error: 'Sign in first.' });
+  const body = typeof req.body === 'object' && req.body ? req.body : {};
+  if (body.action !== 'delete' || body.confirm !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm.' });
+  const uid = user.uid;
+  try {
+    const lists = await db.collection('lists').where('members', 'array-contains', uid).get();
+    for (const doc of lists.docs) {
+      if (doc.get('owner') === uid) {
+        await deleteAll(doc.ref.collection('claims'));
+        await doc.ref.delete();
+      } else {
+        await deleteAll(doc.ref.collection('claims').where('by', '==', uid));
+        await doc.ref.update({ members: admin.firestore.FieldValue.arrayRemove(uid), [`names.${uid}`]: admin.firestore.FieldValue.delete() });
+      }
+    }
+    await deleteAll(db.collection('shares').where('by', '==', uid));
+    await deleteAll(db.collection('feedback').where('uid', '==', uid));
+    await db.collection('users').doc(uid).delete();
+    await admin.auth().deleteUser(uid);
+    logger.info('account deleted');
+    res.json({ ok: true });
+  } catch (e) {
+    logger.error('account delete failed', e);
+    res.status(500).json({ error: "Couldn't delete everything. Try again, or send feedback and we'll do it for you." });
+  }
+});

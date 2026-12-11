@@ -1,0 +1,22 @@
+{
+  "name": "sale-scout-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Sale Scout for the App Store and Google Play (Capacitor shell around the live web app)",
+  "scripts": {
+    "assets": "capacitor-assets generate --iconBackgroundColor '#2b321a' --iconBackgroundColorDark '#2b321a' --splashBackgroundColor '#1a2014' --splashBackgroundColorDark '#1a2014'"
+  },
+  "dependencies": {
+    "@capacitor-firebase/authentication": "^8.0.0",
+    "@capacitor-firebase/messaging": "^8.0.0",
+    "@capacitor-mlkit/barcode-scanning": "^8.0.0",
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/ios": "^8.0.0",
+    "firebase": "^12.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^8.0.0"
+  }
+}

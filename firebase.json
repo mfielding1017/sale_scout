@@ -60,6 +60,13 @@
         }
       },
       {
+        "source": "/api/account",
+        "function": {
+          "functionId": "account",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/d/**",
         "function": {
           "functionId": "dealPage",

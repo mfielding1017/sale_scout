@@ -1,0 +1,46 @@
+# Manual, one-time (re-run after turning on Google or Apple sign-in in Firebase):
+# registers the Android and iOS apps in Firebase and saves their config files into scout/mobile/config.
+name: Sale Scout mobile setup
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT: sale-scout-ff2a5
+      APP_ID: com.salescoutapp.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Credentials
+        run: |
+          echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_SALE_SCOUT }}' > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - name: Register apps and download config
+        run: |
+          set -e
+          FB="npx -y firebase-tools@14 --project $PROJECT --non-interactive"
+          mkdir -p scout/mobile/config
+          app_id() { $FB apps:list "$1" --json | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const r=(JSON.parse(d).result||[]).find(a=>a.packageName==='$APP_ID'||a.bundleId==='$APP_ID');process.stdout.write(r?r.appId:'')})"; }
+          A=$(app_id ANDROID); [ -n "$A" ] || { $FB apps:create ANDROID "Sale Scout Android" --package-name "$APP_ID"; A=$(app_id ANDROID); }
+          I=$(app_id IOS);     [ -n "$I" ] || { $FB apps:create IOS "Sale Scout iOS" --bundle-id "$APP_ID"; I=$(app_id IOS); }
+          echo "Android app: $A"; echo "iOS app: $I"
+          $FB apps:sdkconfig ANDROID "$A" -o scout/mobile/config/google-services.json
+          $FB apps:sdkconfig IOS "$I" -o scout/mobile/config/GoogleService-Info.plist
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_B64 }}" ]; then
+            echo '${{ secrets.ANDROID_KEYSTORE_B64 }}' | base64 -d > "$RUNNER_TEMP/upload.jks"
+            SHA=$(keytool -list -v -keystore "$RUNNER_TEMP/upload.jks" -storepass '${{ secrets.ANDROID_KEYSTORE_PASSWORD }}' | awk '/SHA1:/{print $2;exit}')
+            $FB apps:android:sha:create "$A" "$SHA" || echo "SHA-1 already registered"
+            $FB apps:sdkconfig ANDROID "$A" -o scout/mobile/config/google-services.json
+          fi
+          echo "Google sign-in client in Android config: $(grep -c '"client_type": 3' scout/mobile/config/google-services.json || true)"
+          echo "Google sign-in client in iOS config: $(grep -c REVERSED_CLIENT_ID scout/mobile/config/GoogleService-Info.plist || true)"
+      - name: Save config to the repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scout/mobile/config
+          git diff --cached --quiet && echo "No changes" || { git commit -m "Mobile Firebase config [skip ci]"; git push; }

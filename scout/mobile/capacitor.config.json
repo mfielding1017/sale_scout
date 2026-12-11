@@ -1,0 +1,19 @@
+{
+  "appId": "com.salescoutapp.app",
+  "appName": "Sale Scout",
+  "webDir": "www",
+  "backgroundColor": "#1a2014",
+  "appendUserAgent": "SaleScoutApp",
+  "server": {
+    "url": "https://sale-scout-ff2a5.web.app",
+    "androidScheme": "https",
+    "errorPath": "offline.html"
+  },
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never", "scheme": "Sale Scout" },
+  "plugins": {
+    "FirebaseAuthentication": { "skipNativeAuth": true, "providers": ["google.com", "apple.com"] },
+    "FirebaseMessaging": { "presentationOptions": ["badge", "sound", "alert"] },
+    "SplashScreen": { "launchShowDuration": 600, "backgroundColor": "#1a2014" }
+  }
+}
