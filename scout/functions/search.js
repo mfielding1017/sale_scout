@@ -337,10 +337,28 @@ async function productStores(token, apiKey, fetchImpl = fetch) {
       exact: true,
       resale: isResale(s.name),
       was: typeof s.extracted_original_price === 'number' && s.extracted_original_price > price ? s.extracted_original_price : 0,
+      stock: stockText(s),
     };
     if (!byStore[key] || deal.price < byStore[key].price) byStore[key] = deal;
   }
-  return { title: cleanTitle(pr.title), deals: Object.values(byStore) };
+  return { title: cleanTitle(pr.title), deals: Object.values(byStore), variants: readVariants(pr.variants) };
+}
+
+// "In stock online", "Out of stock", etc., when Google lists it for a store.
+function stockText(s) {
+  const bits = [...(s.details_and_offers || []), s.tag, s.badge].flat().map((x) => (typeof x === 'string' ? x : (x && (x.text || x.title)) || ''));
+  const hit = bits.find((t) => /stock|sold out|unavailable/i.test(t));
+  return hit ? String(hit).slice(0, 40) : '';
+}
+
+// Google's size/color pickers for the product: [{ title, items: [{ name, available, selected }] }].
+// "available" is Google-wide (some store has it), not per store.
+function readVariants(v) {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 6).map((g) => ({
+    title: String(g.title || ''),
+    items: (g.items || []).slice(0, 60).map((i) => ({ name: String(i.name || ''), available: i.available !== false, selected: !!i.selected })),
+  })).filter((g) => g.items.length);
 }
 
 // Full lookup: find the product, then pull its store list. With a saved token
@@ -349,7 +367,7 @@ async function lookupStores(q, apiKey, { token = '', fetchImpl = fetch } = {}) {
   if (token) {
     try {
       const r = await productStores(token, apiKey, fetchImpl);
-      if (r.deals.length) return { deals: sortDeals(r.deals, r.title), token, title: r.title, brandStore: brandStore(r.title, r.deals) };
+      if (r.deals.length) return { deals: sortDeals(r.deals, r.title), token, title: r.title, brandStore: brandStore(r.title, r.deals), variants: r.variants };
     } catch (e) {
       // token went stale: fall through to a fresh search
     }
@@ -364,7 +382,7 @@ async function lookupStores(q, apiKey, { token = '', fetchImpl = fetch } = {}) {
   if (!candidates.length) return { deals: sortDeals(listings, q), token: '', title: '' };
 
   let pick = candidates[0];
-  let stores = { deals: [], title: '' };
+  let stores = { deals: [], title: '', variants: [] };
   try {
     stores = await productStores(pick.token, apiKey, fetchImpl);
     // No big store in that product's list? Try the next-best product once (one extra search).
@@ -384,7 +402,7 @@ async function lookupStores(q, apiKey, { token = '', fetchImpl = fetch } = {}) {
   // Other listings rank below the product's store list, except well-matched big stores.
   if (stores.deals.length) for (const d of extra) d.sure = !d.resale && isMajor(d.source, stores.title) && d.confidence >= 40;
   const title = stores.title || cleanTitle(pick.title);
-  return { deals: sortDeals([...stores.deals, ...extra], title), token: pick.token, title, brandStore: brandStore(title, [...stores.deals, ...extra]) };
+  return { deals: sortDeals([...stores.deals, ...extra], title), token: pick.token, title, brandStore: brandStore(title, [...stores.deals, ...extra]), variants: stores.variants || [] };
 }
 
 

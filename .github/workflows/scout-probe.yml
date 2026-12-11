@@ -18,3 +18,4 @@ jobs:
         env:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
           QUERIES: ${{ github.event.inputs.queries }}
+          RAW: "1"
