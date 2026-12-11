@@ -215,6 +215,14 @@ const WARN_WORDS = [
 
 // Searches every store through Google Shopping and returns one best listing
 // per store, cheapest confident match first. fetchImpl is injectable for tests.
+// Resale and used marketplaces: shown, but never the best price.
+const RESALE = /\b(ebay|mercari|poshmark|whatnot|stockx|goat|tiktok ?shop|depop|grailed|offerup|facebook|kidizen|therealreal|vinted|swappa|back ?market|decluttr|gazelle|thredup|tradesy|vestiaire|curtsy)\b/i;
+const isResale = (source) => RESALE.test(String(source || ''));
+// Kids' sizes (TD/PS/GS etc.) unless the search asked for them.
+const KIDS = /\b(td|ps|gs|toddlers?|little kids?|big kids?|grade school|pre-?school|youth|infants?|baby|boys'?|girls'?)\b/i;
+const kidsMismatch = (q, title) => KIDS.test(title) && !KIDS.test(q);
+const cleanTitle = (t) => String(t || '').replace(/^(\S+)\s+\1\b/i, '$1').trim();
+
 const isBarcode = (q) => /^\d{8,14}$/.test(String(q).trim());
 
 async function searchShopping(q, apiKey, fetchImpl = fetch) {
@@ -240,7 +248,8 @@ async function searchShopping(q, apiKey, fetchImpl = fetch) {
 
     const key = normalizeRetailerSource(rawSource);
     // A barcode search is already an exact match on Google's side, so word scoring doesn't apply.
-    const confidence = barcode ? 80 : smartMatchConfidence(q, title, rawSource, price);
+    let confidence = barcode ? 80 : smartMatchConfidence(q, title, rawSource, price);
+    if (!barcode && kidsMismatch(q, title)) confidence -= 40;
     if (confidence < 25) continue; // lower than the old API's 35: its scoring favors a few big stores
     const lower = title.toLowerCase();
     const deal = {
@@ -253,6 +262,8 @@ async function searchShopping(q, apiKey, fetchImpl = fetch) {
       thumbnail: item.thumbnail || '',
       token: item.immersive_product_page_token || '',
       rank,
+      resale: isResale(rawSource),
+      multi: !!item.multiple_sources,
       confidence,
       warn: WARN_WORDS.filter(([re]) => re.test(lower)).map(([, w]) => w),
     };
@@ -318,14 +329,15 @@ async function productStores(token, apiKey, fetchImpl = fetch) {
       link: s.link || '',
       thumbnail: (pr.thumbnails && pr.thumbnails[0]) || '',
       confidence: 100,
-      sure: true,
+      sure: !isResale(s.name),
       warn: [],
       exact: true,
+      resale: isResale(s.name),
       was: typeof s.extracted_original_price === 'number' && s.extracted_original_price > price ? s.extracted_original_price : 0,
     };
     if (!byStore[key] || deal.price < byStore[key].price) byStore[key] = deal;
   }
-  return { title: pr.title || '', deals: Object.values(byStore) };
+  return { title: cleanTitle(pr.title), deals: Object.values(byStore) };
 }
 
 // Full lookup: find the product, then pull its store list. With a saved token
@@ -334,28 +346,44 @@ async function lookupStores(q, apiKey, { token = '', fetchImpl = fetch } = {}) {
   if (token) {
     try {
       const r = await productStores(token, apiKey, fetchImpl);
-      if (r.deals.length) return { deals: sortDeals(r.deals, r.title), token, title: r.title };
+      if (r.deals.length) return { deals: sortDeals(r.deals, r.title), token, title: r.title, brandStore: brandStore(r.title, r.deals) };
     } catch (e) {
       // token went stale: fall through to a fresh search
     }
   }
   const listings = await searchShopping(q, apiKey, fetchImpl);
-  const pick = isBarcode(q)
-    ? [...listings].sort((a, b) => a.rank - b.rank).find((d) => d.token) // Google's top result for a barcode is the product
-    : [...listings].sort((a, b) => (b.sure - a.sure) || b.confidence - a.confidence).find((d) => d.token);
-  if (!pick) return { deals: sortDeals(listings, q), token: '', title: '' };
+  // Rank candidate products: well-matched new items from big stores, with Google's
+  // "compare prices" groups preferred; resale listings and wrong sizes rank last.
+  const pickScore = (d) => d.confidence + (isMajor(d.source, d.title) ? 25 : 0) + (d.multi ? 20 : 0) - (d.resale ? 60 : 0);
+  const candidates = isBarcode(q)
+    ? [...listings].sort((a, b) => a.rank - b.rank).filter((d) => d.token)
+    : [...listings].filter((d) => d.token).sort((a, b) => pickScore(b) - pickScore(a));
+  if (!candidates.length) return { deals: sortDeals(listings, q), token: '', title: '' };
+
+  let pick = candidates[0];
   let stores = { deals: [], title: '' };
   try {
     stores = await productStores(pick.token, apiKey, fetchImpl);
+    // No big store in that product's list? Try the next-best product once (one extra search).
+    const second = candidates.find((d) => d.token !== pick.token && !d.resale);
+    if (!stores.deals.some((d) => isMajor(d.source, stores.title) && !d.resale) && second) {
+      const alt = await productStores(second.token, apiKey, fetchImpl);
+      if (alt.deals.some((d) => isMajor(d.source, alt.title) && !d.resale)) {
+        pick = second;
+        stores = alt;
+      }
+    }
   } catch (e) {
     return { deals: sortDeals(listings, q), token: '', title: '' };
   }
   const have = new Set(stores.deals.map((d) => normalizeRetailerSource(d.source)));
   const extra = listings.filter((d) => !have.has(normalizeRetailerSource(d.source)));
-  // Individual listings (resale, marketplaces) rank below the verified store prices.
-  if (stores.deals.length) for (const d of extra) d.sure = false;
-  return { deals: sortDeals([...stores.deals, ...extra], stores.title), token: pick.token, title: stores.title };
+  // Other listings rank below the product's store list, except well-matched big stores.
+  if (stores.deals.length) for (const d of extra) d.sure = !d.resale && isMajor(d.source, stores.title) && d.confidence >= 40;
+  const title = stores.title || cleanTitle(pick.title);
+  return { deals: sortDeals([...stores.deals, ...extra], title), token: pick.token, title, brandStore: brandStore(title, [...stores.deals, ...extra]) };
 }
+
 
 // Well-known stores, by normalizeRetailerSource() key. These rank first: people trust
 // them, and most run affiliate programs.
@@ -379,11 +407,39 @@ function isMajor(source, productTitle = '') {
   return b.length >= 3 && key.startsWith(b);
 }
 
+// The brand's own site, when Google doesn't list it (Nike, for example, often isn't).
+const BRAND_SITES = {
+  nike: ['Nike.com', 'https://www.nike.com/w?q='], jordan: ['Nike.com', 'https://www.nike.com/w?q='],
+  adidas: ['adidas.com', 'https://www.adidas.com/us/search?q='], newbalance: ['New Balance', 'https://www.newbalance.com/search?q='],
+  apple: ['Apple', 'https://www.apple.com/us/search/'], samsung: ['Samsung', 'https://www.samsung.com/us/search/searchMain/?searchTerm='],
+  dyson: ['Dyson', 'https://www.dyson.com/search-results?query='], stanley: ['Stanley', 'https://www.stanley1913.com/search?q='],
+  yeti: ['YETI', 'https://www.yeti.com/search?q='], lego: ['LEGO', 'https://www.lego.com/en-us/search?q='],
+  sony: ['Sony', 'https://electronics.sony.com/search?text='], bose: ['Bose', 'https://www.bose.com/search?q='],
+  ninja: ['Ninja', 'https://www.ninjakitchen.com/search/?q='], kitchenaid: ['KitchenAid', 'https://www.kitchenaid.com/search.html?q='],
+  lululemon: ['lululemon', 'https://shop.lululemon.com/search?Ntt='], patagonia: ['Patagonia', 'https://www.patagonia.com/search/?q='],
+  northface: ['The North Face', 'https://www.thenorthface.com/en-us/search?q='], hoka: ['HOKA', 'https://www.hoka.com/en/us/search?q='],
+  ugg: ['UGG', 'https://www.ugg.com/search?q='], crocs: ['Crocs', 'https://www.crocs.com/search?q='],
+};
+function brandStore(title, deals) {
+  const words = String(title || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/);
+  const brand = words[0] === 'the' ? words[1] + (words[2] || '') : words[0];
+  const key = BRAND_SITES[brand] ? brand : BRAND_SITES[words[0] + (words[1] || '')] ? words[0] + words[1] : '';
+  if (!key) return null;
+  const [name, base] = BRAND_SITES[key];
+  const listed = deals.some((d) => normalizeRetailerSource(d.source).startsWith(key) || normalizeRetailerSource(d.source).startsWith(normalizeRetailerSource(name)));
+  if (listed) return null;
+  return { name, link: base + encodeURIComponent(String(title).slice(0, 80)) };
+}
+
 // Order: major stores with a confident match, then other confident matches, then the rest.
 function sortDeals(deals, productTitle = '') {
-  for (const d of deals) d.major = isMajor(d.source, productTitle || d.title);
+  for (const d of deals) {
+    d.resale = d.resale || isResale(d.source);
+    d.major = !d.resale && isMajor(d.source, productTitle || d.title);
+    if (d.resale) d.sure = false;
+  }
   const tier = (d) => (d.sure && d.major ? 0 : d.sure ? 1 : 2);
   return deals.sort((a, b) => tier(a) - tier(b) || a.price - b.price).slice(0, 20);
 }
 
-module.exports = { isBarcode, searchShopping, productStores, lookupStores, queryFromUrl, smartMatchConfidence, isMajor, sortDeals };
+module.exports = { isResale, brandStore, isBarcode, searchShopping, productStores, lookupStores, queryFromUrl, smartMatchConfidence, isMajor, sortDeals };

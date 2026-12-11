@@ -15,8 +15,9 @@ const median = (a) => {
 function rateDeal(deals, days = {}, today = '') {
   const sure = (deals || []).filter((d) => d.sure !== false && d.price > 0);
   if (!sure.length) return null;
-  const majors = sure.filter((d) => d.major);
-  const pool = majors.length ? majors : sure;
+  // Only big stores count: a markdown at a tiny shop or a used listing isn't a real deal signal.
+  const pool = sure.filter((x) => x.major && !x.resale);
+  if (!pool.length) return null;
   const best = pool.reduce((a, b) => (b.price < a.price ? b : a));
 
   const past = Object.entries(days || {}).filter(([d]) => d !== today).map(([, p]) => p).filter((p) => p > 0);
