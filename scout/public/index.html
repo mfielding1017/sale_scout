@@ -259,7 +259,7 @@ async function lookup(input){
   const r=await api('/api/search?q='+encodeURIComponent(input.trim()));
   const deals=r.deals||[];
   if(!deals.length)throw new Error('No store prices found for that. Try brand + model, like "Sony WH-1000XM5".');
-  return{query:r.query,title:bestTitle(deals,r.query),image:(deals.find(d=>d.thumbnail)||{}).thumbnail||'',deals}}
+  return{query:r.query,token:r.token||'',title:(r.title&&r.title.length<100)?r.title:bestTitle(deals,r.query),image:(deals.find(d=>d.thumbnail)||{}).thumbnail||'',deals}}
 function bestTitle(deals,q){const top=[...deals].sort((a,b)=>((a.warn||[]).length-(b.warn||[]).length)||(b.sure-a.sure)||b.confidence-a.confidence)[0];return top&&top.title.length<90?top.title:q}
 
 // ---------- Firestore ----------
@@ -307,7 +307,7 @@ function openItem(it,saved){cur={...it,saved};const d=it.deals,b=d[0];
   $('pbest').textContent=fmt(b.price);$('pwhere').innerHTML=`lowest at <em>${esc(b.source)}</em><br>${d.length} store${d.length>1?'s':''} found`;
   const h=it.history.map(x=>x.p);$('plow').textContent=h.length>1?`Tracked range ${fmt(Math.min(...h))} – ${fmt(Math.max(...h))} over ${h.length} checks.`:'Price history builds up with each scan.';
   $('board').innerHTML=d.map((s,i)=>`<li class="${i===0?'win':''}"><a href="${esc(safeUrl(s.link))}" target="_blank" rel="noopener">
-    <div><div class="st">${esc(s.source)}</div><div class="meta">${esc(s.title.slice(0,70))}${s.warn&&s.warn.length?' · <span style="color:var(--gold)">'+esc(s.warn[0])+'</span>':''}</div></div>
+    <div><div class="st">${esc(s.source)}</div><div class="meta">${s.ship>0?'+'+fmt(s.ship)+' shipping · ':''}${esc(s.title.slice(0,70))}${s.warn&&s.warn.length?' · <span style="color:var(--gold)">'+esc(s.warn[0])+'</span>':''}</div></div>
     <div class="p"><b class="money">${fmt(s.price)}</b><br>${i===0?'<span class="flag">Best price</span>':`<span class="up money">+${fmt(s.price-b.price)}</span>`}</div></a></li>`).join('');
   $('target').value=it.target||'';$('track').textContent=saved?'Update':'Track it';$('untrack').hidden=!saved;
   $('sheet').classList.add('on');requestAnimationFrame(draw)}
@@ -322,7 +322,7 @@ function draw(){const s=$('chart');if(!cur||!s.clientWidth)return;const W=s.clie
 const ro=new ResizeObserver(draw);ro.observe($('chart'));
 $('track').onclick=async()=>{const tv=parseFloat($('target').value.replace(/[^0-9.]/g,''))||null;const ex=items.find(x=>x.id===cur.id);
   if(ex)ex.target=tv;else{if(items.length>=LIMIT){toast('All 5 slots are full. Remove an item to track this one.');return}
-    items.push({id:cur.id,query:cur.query,title:cur.title,image:cur.image,deals:cur.deals.slice(0,12),history:cur.history,start:cur.deals[0].price,target:tv,drop:0})}
+    items.push({id:cur.id,query:cur.query,token:cur.token||'',title:cur.title,image:cur.image,deals:cur.deals.slice(0,12),history:cur.history,start:cur.deals[0].price,target:tv,drop:0})}
   await save();$('sheet').classList.remove('on');toast(`<b>Tracking</b>&nbsp;${esc(cur.title)}${tv?' · target '+fmt(tv):''}`);render()};
 $('untrack').onclick=async()=>{items=items.filter(x=>x.id!==cur.id);await save();$('sheet').classList.remove('on');render()};
 

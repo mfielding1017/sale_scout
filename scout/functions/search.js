@@ -245,6 +245,7 @@ async function searchShopping(q, apiKey, fetchImpl = fetch) {
         item.link || item.product_link ||
         `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(title + ' ' + rawSource)}`,
       thumbnail: item.thumbnail || '',
+      token: item.immersive_product_page_token || '',
       confidence,
       warn: WARN_WORDS.filter(([re]) => re.test(lower)).map(([, w]) => w),
     };
@@ -288,4 +289,66 @@ function queryFromUrl(u) {
   }
 }
 
-module.exports = { searchShopping, queryFromUrl, smartMatchConfidence };
+// Google's "compare prices" list for one exact product: big stores like Target,
+// Best Buy and Walmart show up here even when the plain search misses them.
+async function productStores(token, apiKey, fetchImpl = fetch) {
+  const url =
+    'https://serpapi.com/search.json?engine=google_immersive_product&more_stores=true' +
+    `&page_token=${encodeURIComponent(token)}&api_key=${encodeURIComponent(apiKey)}`;
+  const data = await (await fetchImpl(url)).json();
+  if (data.error) throw new Error('Search provider: ' + data.error);
+  const pr = data.product_results || {};
+  const byStore = {};
+  for (const s of pr.stores || []) {
+    const price = typeof s.extracted_price === 'number' ? s.extracted_price : parseFloat(String(s.price || '').replace(/[^0-9.]/g, ''));
+    if (!s.name || !(price > 0)) continue;
+    const key = normalizeRetailerSource(s.name);
+    const deal = {
+      title: s.title || pr.title || '',
+      price: Math.round(price * 100) / 100,
+      ship: typeof s.shipping_extracted === 'number' ? s.shipping_extracted : 0,
+      source: cleanRetailerDisplayName(s.name).replace(/\.com\b/i, '').trim(),
+      link: s.link || '',
+      thumbnail: (pr.thumbnails && pr.thumbnails[0]) || '',
+      confidence: 100,
+      sure: true,
+      warn: [],
+      exact: true,
+    };
+    if (!byStore[key] || deal.price < byStore[key].price) byStore[key] = deal;
+  }
+  return { title: pr.title || '', deals: Object.values(byStore) };
+}
+
+// Full lookup: find the product, then pull its store list. With a saved token
+// (tracked items), skip straight to the store list: one search instead of two.
+async function lookupStores(q, apiKey, { token = '', fetchImpl = fetch } = {}) {
+  if (token) {
+    try {
+      const r = await productStores(token, apiKey, fetchImpl);
+      if (r.deals.length) return { deals: sortDeals(r.deals), token, title: r.title };
+    } catch (e) {
+      // token went stale: fall through to a fresh search
+    }
+  }
+  const listings = await searchShopping(q, apiKey, fetchImpl);
+  const pick = [...listings].sort((a, b) => (b.sure - a.sure) || b.confidence - a.confidence).find((d) => d.token);
+  if (!pick) return { deals: listings, token: '', title: '' };
+  let stores = { deals: [], title: '' };
+  try {
+    stores = await productStores(pick.token, apiKey, fetchImpl);
+  } catch (e) {
+    return { deals: listings, token: '', title: '' };
+  }
+  const have = new Set(stores.deals.map((d) => normalizeRetailerSource(d.source)));
+  const extra = listings.filter((d) => !have.has(normalizeRetailerSource(d.source)));
+  // Individual listings (resale, marketplaces) rank below the verified store prices.
+  if (stores.deals.length) for (const d of extra) d.sure = false;
+  return { deals: sortDeals([...stores.deals, ...extra]), token: pick.token, title: stores.title };
+}
+
+function sortDeals(deals) {
+  return deals.sort((a, b) => (b.sure - a.sure) || a.price - b.price).slice(0, 20);
+}
+
+module.exports = { searchShopping, productStores, lookupStores, queryFromUrl, smartMatchConfidence };

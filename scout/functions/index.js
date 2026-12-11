@@ -9,7 +9,7 @@ const { defineSecret } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
-const { searchShopping, queryFromUrl } = require('./search');
+const { lookupStores, queryFromUrl } = require('./search');
 const { applyScan, mergeIntoLatest } = require('./scan');
 
 admin.initializeApp();
@@ -18,14 +18,18 @@ const SERPAPI_KEY = defineSecret('SERPAPI_KEY');
 const CACHE_MINUTES = 30; // the same search within 30 min reuses results, saving SerpAPI credits
 const APP_URL = 'https://sale-scout-ff2a5.web.app';
 
-async function cachedSearch(query) {
+// Returns { deals, token, title }. token identifies the exact product so later
+// scans can skip the search step.
+async function cachedSearch(query, token = '') {
   const q = query.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 200);
-  const ref = db.collection('searchCache').doc(crypto.createHash('sha1').update(q).digest('hex'));
+  const ref = db.collection('searchCache').doc(crypto.createHash('sha1').update(q + '|' + token).digest('hex'));
   const snap = await ref.get();
-  if (snap.exists && Date.now() - snap.get('at') < CACHE_MINUTES * 60000) return snap.get('deals');
-  const deals = await searchShopping(q, SERPAPI_KEY.value());
-  await ref.set({ q, deals, at: Date.now() });
-  return deals;
+  if (snap.exists && snap.get('v') === 2 && Date.now() - snap.get('at') < CACHE_MINUTES * 60000) {
+    return { deals: snap.get('deals'), token: snap.get('token') || '', title: snap.get('title') || '' };
+  }
+  const r = await lookupStores(q, SERPAPI_KEY.value(), { token });
+  await ref.set({ v: 2, q, deals: r.deals, token: r.token || '', title: r.title || '', at: Date.now() });
+  return r;
 }
 
 async function signedInUser(req) {
@@ -65,14 +69,18 @@ async function scanUser(uid) {
   if (!items.length) return { drops: 0 };
 
   const fresh = {};
+  const tokens = {};
   for (const it of items) {
     try {
-      fresh[it.id] = await cachedSearch(it.query);
+      const r = await cachedSearch(it.query, it.token || '');
+      fresh[it.id] = r.deals;
+      if (r.token) tokens[it.id] = r.token;
     } catch (e) {
       logger.warn('search failed', { uid, item: it.title, err: e.message });
     }
   }
-  const { items: scanned, alerts } = applyScan(items, fresh, { onlyTarget: !!data.scoutOnlyTarget });
+  const { items: scanned0, alerts } = applyScan(items, fresh, { onlyTarget: !!data.scoutOnlyTarget });
+  const scanned = scanned0.map((i) => (tokens[i.id] ? { ...i, token: tokens[i.id] } : i));
 
   await db.runTransaction(async (tx) => {
     const latest = (await tx.get(ref)).data() || {};
@@ -98,8 +106,8 @@ exports.search = onRequest({ secrets: [SERPAPI_KEY], maxInstances: 5, timeoutSec
   if (!q) return res.status(400).json({ error: 'Type a product to search.' });
   if (/^https?:\/\//i.test(q)) q = queryFromUrl(q);
   try {
-    const deals = await cachedSearch(q);
-    res.json({ query: q, deals });
+    const r = await cachedSearch(q);
+    res.json({ query: q, deals: r.deals, token: r.token || '', title: r.title || '' });
   } catch (e) {
     logger.error('search error', e);
     res.status(502).json({ error: 'Price search failed. Try again in a minute.' });
