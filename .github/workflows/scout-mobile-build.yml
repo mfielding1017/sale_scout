@@ -11,6 +11,8 @@ on:
 jobs:
   android:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       VERSION_CODE: ${{ github.run_number }}
       VERSION_NAME: '1.0.${{ github.run_number }}'
@@ -46,6 +48,14 @@ jobs:
             -Pandroid.injected.signing.store.password="$KS_PW" \
             -Pandroid.injected.signing.key.alias=upload \
             -Pandroid.injected.signing.key.password="$KS_PW"
+      - name: Publish the test app (GitHub release "android-test", open it on an Android phone to install)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp scout/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/SaleScout-test.apk"
+          gh release view android-test >/dev/null 2>&1 || gh release create android-test --prerelease --title "Sale Scout Android test build" --notes "Test version to install directly on an Android phone. The Google Play version comes from the signed App Bundle."
+          gh release upload android-test "$RUNNER_TEMP/SaleScout-test.apk" --clobber
+          gh release edit android-test --notes "Test version 1.0.${{ github.run_number }} to install directly on an Android phone. The Google Play version comes from the signed App Bundle."
       - uses: actions/upload-artifact@v4
         with:
           name: sale-scout-android-${{ github.run_number }}
