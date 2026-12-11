@@ -27,7 +27,7 @@ const db = admin.firestore();
 const SERPAPI_KEY = defineSecret('SERPAPI_KEY');
 const BESTBUY_API_KEY = defineSecret('BESTBUY_API_KEY'); // "none" until a key is added
 const OWNER_EMAIL = defineSecret('OWNER_EMAIL'); // the owner's sign-in email; "none" until set
-const MAX_BONUS_SLOTS = 5;
+const MAX_BONUS_SLOTS = 10;
 const CACHE_MINUTES = 30; // the same search within 30 min reuses results, saving SerpAPI credits
 const APP_URL = 'https://sale-scout-ff2a5.web.app';
 
@@ -477,7 +477,8 @@ async function scanLists() {
   for (const doc of lists.docs) {
     const L = doc.data();
     const items = L.items || [];
-    if (!items.length) continue;
+    // Only shared lists are checked on a schedule; a list with just its maker works like a watchlist.
+    if (!items.length || (L.members || []).length < 2) continue;
     const fresh = {};
     for (const it of items) {
       try {

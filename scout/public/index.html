@@ -144,6 +144,9 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
 <section class="view" id="v-tracked">
   <h2>Tracked items</h2>
   <div id="trackedList"></div>
+  <h2>Watchlist</h2>
+  <p class="note" style="margin-top:-4px">Save as many as you like. These aren't checked automatically: tap one to see today's prices, and move it to Tracked when a slot opens.</p>
+  <div id="watchList"></div>
 </section>
 
 <section class="view" id="v-lists">
@@ -170,7 +173,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
   <h2>Settings</h2>
   <div class="set" style="padding:14px 16px">
     <b>Invite friends, get more slots</b>
-    <p class="note" id="invnote">You get 1 extra tracking slot for each friend who joins with your link, up to 5 extra.</p>
+    <p class="note" id="invnote">You get 1 extra tracking slot for each friend who joins with your link, up to 10 extra.</p>
     <button class="btn" id="invite" type="button">Share my invite link</button>
   </div>
   <div class="row" style="margin-bottom:12px"><button class="btn ghost" id="fbopen" type="button">Send feedback or an idea</button></div>
@@ -189,7 +192,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
     <p class="note"><b>Android:</b> add Sale Scout to your home screen, and it shows up in the Share menu on its own.</p>
   </details>
   <div class="set">
-    <div class="ln"><span>Plan</span><b>Scout · 5 slots</b></div>
+    <div class="ln"><span>Plan</span><b id="plan">Scout · 5 slots</b></div>
     <div class="ln"><span>Signed in as</span><span id="who" style="color:var(--soft);overflow:hidden;text-overflow:ellipsis">—</span></div>
   </div>
   <div class="set">
@@ -286,7 +289,8 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
     <details class="others" id="others" hidden></details>
     <div id="pmatch"></div>
     <div id="pfit"></div>
-    <div class="acts"><button class="btn ghost" id="boughtbtn" type="button">I bought this</button><button class="btn ghost" id="addlist" type="button">Add to a gift list</button></div>
+    <div class="acts"><button class="btn ghost" id="watchbtn" type="button">Save to watchlist</button><button class="btn ghost" id="boughtbtn" type="button">I bought this</button></div>
+    <div class="acts" style="margin-top:8px"><button class="btn ghost" id="addlist" type="button">Add to a gift list</button></div>
     <div class="tgt" id="tgtrow"><input class="fld" id="target" inputmode="decimal" placeholder="Target price (optional)" aria-label="Target price"><button class="btn" id="track" style="width:auto;padding:0 18px">Track it</button></div>
     <p class="note">Prices from Google Shopping. Tap a store to open it. Shipping and tax not included. Some store links are affiliate links: Sale Scout may earn a commission when you buy, at no extra cost to you.</p>
     <button class="btn ghost" id="untrack" hidden>Stop tracking</button>
@@ -399,6 +403,15 @@ select.fld{appearance:auto}
     <div class="row"><button class="btn ghost" id="bcancel" type="button" style="flex:0 0 110px">Cancel</button><button class="btn" id="bsave" type="button">Watch the price</button></div>
   </div>
 </div>
+<div class="modal" id="fullmodal" hidden role="dialog" aria-modal="true" aria-label="Slots full">
+  <div class="mbox">
+    <h3 id="fulltitle">Your slots are full</h3>
+    <p class="note" style="margin:0" id="fullnote"></p>
+    <button class="btn" id="fullinvite" type="button">Invite a friend for another slot</button>
+    <button class="btn ghost" id="fullwatch" type="button">Save to watchlist instead</button>
+    <button class="btn ghost" id="fullcancel" type="button">Not now</button>
+  </div>
+</div>
 <div class="modal" id="pmmodal" hidden role="dialog" aria-modal="true" aria-label="Price match proof">
   <div class="mbox pmproof" id="pmbox"></div>
 </div>
@@ -422,7 +435,8 @@ select.fld{appearance:auto}
     <div class="note" id="lmembers"></div>
     <div class="lbar"><button class="btn" id="linvite" type="button">Invite people</button><button class="btn ghost" id="ladd" type="button">Add something</button><button class="btn ghost" id="lmore" type="button">Rename</button></div>
     <div id="litems"></div>
-    <p class="note">Sale Scout re-checks every item on the list twice a day and tells everyone on the list when a price drops. When you tap <b>I'll get this</b>, everyone else sees it's taken, but the person who added it doesn't.</p>
+    <p class="note" id="lsolo" hidden style="color:var(--gold)">Prices on this list are checked automatically once someone else joins. Tap Invite people.</p>
+    <p class="note">Sale Scout re-checks every item on a shared list twice a day and tells everyone on the list when a price drops. When you tap <b>I'll get this</b>, everyone else sees it's taken, but the person who added it doesn't.</p>
     <button class="btn ghost" id="lleave" type="button"></button>
   </div>
 </div>
@@ -446,7 +460,7 @@ const fmt=n=>'$'+(Math.round(n*100)%100?(Math.round(n*100)/100).toFixed(2):Math.
 const safeUrl=u=>/^https?:\/\//i.test(u||'')?u:'#';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const APP_URL='https://sale-scout-ff2a5.web.app';
-let bonus=0,isOwner=false;const limit=()=>5+Math.min(5,bonus);
+let bonus=0,isOwner=false;const limit=()=>5+Math.min(10,bonus);
 let popUnsub=null,popItems=[];
 let lastFit={g:'',size:''};
 let me=null,items=[],alerts=[],unread=0,cur=null,scanning=false,lastScan=0,unsub=null;
@@ -468,7 +482,7 @@ function bestTitle(deals,q){const top=[...deals].sort((a,b)=>((a.warn||[]).lengt
 // ---------- Firestore ----------
 const userDoc=()=>db.collection('users').doc(me.uid);
 function listen(){if(unsub)unsub();unsub=userDoc().onSnapshot(sn=>{const d=sn.data()||{};const prevAlerts=alerts.length;
-  items=d.scoutItems||[];alerts=d.scoutAlerts||[];unread=d.scoutUnread||0;lastScan=d.scoutLastScan||0;bonus=d.scoutBonusSlots||0;$('invnote').textContent=`You get 1 extra tracking slot for each friend who joins with your link, up to 5 extra.${bonus?` You've earned ${Math.min(5,bonus)} so far.`:''}`;afterFirstLoad(d);$('onlyTarget').checked=!!d.scoutOnlyTarget;if(d.scoutFit)lastFit=d.scoutFit;showAll=!!d.scoutAllStores;$('majorOnly').checked=!showAll;
+  items=d.scoutItems||[];watch=d.scoutWatch||[];alerts=d.scoutAlerts||[];unread=d.scoutUnread||0;lastScan=d.scoutLastScan||0;bonus=d.scoutBonusSlots||0;$('invnote').textContent=`You get 1 extra tracking slot for each friend who joins with your link, up to 10 extra.${bonus?` You've earned ${Math.min(10,bonus)} so far.`:''}`;afterFirstLoad(d);$('onlyTarget').checked=!!d.scoutOnlyTarget;if(d.scoutFit)lastFit=d.scoutFit;showAll=!!d.scoutAllStores;$('majorOnly').checked=!showAll;
   if(prevAlerts&&alerts.length>prevAlerts&&!scanning)toast('<b>Price drop:</b>&nbsp;'+esc(alerts[0].name)+' now '+fmt(alerts[0].to));
   pushState(d);render()},e=>toast('Could not load your items: '+esc(e.message)))}
 async function save(extra){try{await userDoc().set({scoutItems:items,scoutCount:items.length,...(extra||{}),updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true})}catch(e){toast('Could not save: '+esc(e.message))}}
@@ -554,6 +568,7 @@ function openItem(it,saved){cur={...it,saved,fit:it.fit?{...it.fit}:null};const 
   $('pbought').innerHTML=it.bought?boughtBlock(it):'';
   $('pmatch').innerHTML=saved&&it.bought?'':matchCard(d);
   $('boughtbtn').hidden=!!it.bought;
+  $('watchbtn').hidden=saved;if(!saved){const w=watchFind(it);$('watchbtn').textContent=w?'On your watchlist ✓':'Save to watchlist';if(w)refreshWatch(w,it)}
   renderFit(it);
   const h=it.history.map(x=>x.p);$('plow').textContent=h.length>1?`Tracked range ${fmt(Math.min(...h))} – ${fmt(Math.max(...h))} over ${h.length} checks.`:'Price history builds up with each scan.';
   let html=top.map((s,i)=>row(s,i,b,i===0)).join('');
@@ -576,9 +591,10 @@ function draw(){const s=$('chart');if(!cur||!s.clientWidth)return;const W=s.clie
   s.innerHTML=`<path d="${d} L${l[0]} ${H-16} L${pad} ${H-16}Z" fill="var(--ok)" opacity=".12"/><path d="${d}" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${l[0]}" cy="${l[1]}" r="5" fill="var(--gold)"/><text x="${pad}" y="${H-2}" fill="var(--soft)" font-size="12">First check</text><text x="${W-pad}" y="${H-2}" fill="var(--soft)" font-size="12" text-anchor="end">Latest</text>`}
 const ro=new ResizeObserver(draw);ro.observe($('chart'));
 $('track').onclick=async()=>{const tv=parseFloat($('target').value.replace(/[^0-9.]/g,''))||null;const ex=items.find(x=>x.id===cur.id);
-  if(ex)ex.target=tv;else{if(slotsUsed()>=limit()){toast(`All ${limit()} slots are full. Remove an item, or invite a friend for an extra slot.`);return}
+  if(ex)ex.target=tv;else{if(slotsUsed()>=limit()){openFull();return}
     items.push({id:cur.id,query:cur.query,fit:(isApparel(cur)&&cur.fit&&(cur.fit.g||cur.fit.size))?{...cur.fit}:null,deal:cur.deal||null,brandStore:cur.brandStore||null,token:cur.token||'',title:cur.title,image:cur.image,deals:cur.deals.slice(0,12),history:cur.history,start:cur.deals[0].price,target:tv,drop:0,...(cur.fit&&cur.fit.size&&sizeNow(cur.fit)?{sizeOk:sizeNow(cur.fit)}:{})})}
-  await save();$('sheet').classList.remove('on');ev('track');toast(`<b>Tracking</b>&nbsp;${esc(cur.title)}${tv?' · target '+fmt(tv):''}`);render()};
+  const wf=!ex&&watchFind(cur);if(wf)watch=watch.filter(w=>w!==wf);
+  await save(wf?{scoutWatch:watch}:null);$('sheet').classList.remove('on');ev('track');toast(`<b>Tracking</b>&nbsp;${esc(cur.title)}${tv?' · target '+fmt(tv):''}`);render()};
 $('untrack').onclick=async()=>{items=items.filter(x=>x.id!==cur.id);await save();$('sheet').classList.remove('on');render()};
 
 // ---------- lists ----------
@@ -590,9 +606,12 @@ function render(){
   $('slotnote').textContent=`${used} of ${limit()} slots in use.${items.length>used?' Items you bought don\'t use a slot.':''} Every tracked item is re-checked at every store twice a day, even with the app closed. Tap Scan to check right now.`+(lastScan?` Last scan ${new Date(lastScan).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.`:'');
   $('recentList').innerHTML=items.map(card).join('');
   $('trackedList').innerHTML=items.map(card).join('')+Array.from({length:Math.max(0,limit()-used)},()=>`<button class="empty" data-go="recon">Open slot · search to fill</button>`).join('');
+  $('plan').textContent=`Scout · ${limit()} slots`;
+  $('watchList').innerHTML=watch.length?watch.map(watchCard).join(''):`<div class="empty">Nothing saved yet. Open any product and tap Save to watchlist.</div>`;
   $('alertList').innerHTML=alerts.length?alerts.map(alertRow).join(''):`<div class="empty" style="height:110px">No drops yet. Sale Scout checks your items twice a day.</div>`;
   $('bd').textContent=unread||'';renderLists();if(typeof renderPopular==='function'&&popItems.length)renderPopular()}
 document.addEventListener('click',e=>{const la=e.target.closest('[data-list]');if(la){openList(la.dataset.list);return}
+  const wc=e.target.closest('[data-watch]');if(wc){const w=watch.find(x=>x.id===wc.dataset.watch);if(w)runSearch(w.query,w.token||'',w.fit||null);return}
   const it=e.target.closest('.item[data-id]');if(it){const x=items.find(i=>i.id===it.dataset.id);if(x)openItem(x,true);else toast('That item is no longer tracked.');return}
   const go=e.target.closest('[data-go]');if(go){show(go.dataset.go);$('q').focus()}});
 
@@ -829,6 +848,7 @@ function renderList(){const L=lists.find(x=>x.id===openListId);if(!L){closeList(
   const owner=L.owner===me.uid,names=L.names||{};
   $('lname').textContent=L.name;
   $('lmembers').textContent=(L.members||[]).map(u=>u===me.uid?'You':(names[u]||'Someone')).join(', ');
+  $('lsolo').hidden=(L.members||[]).length>1;
   $('lmore').hidden=!owner;$('lleave').textContent=owner?'Delete this list':'Leave this list';
   const its=L.items||[];
   $('litems').innerHTML=its.length?its.map(i=>{const mine=i.addedBy===me.uid,c=claims[i.id];
@@ -887,6 +907,32 @@ $('newlist').onclick=()=>openNewList(false);
 ['boughtmodal','pmmodal','newlistmodal','pickmodal'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target.id===id){$(id).hidden=true;if(id==='newlistmodal'&&nlMode==='join')dropPendingList()}}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&openListId)closeList()});
 
+
+// ---------- watchlist: saved items, not checked on a schedule (free) ----------
+let watch=[];
+const MAX_WATCH=50;
+function watchFind(it){return watch.find(w=>(it.token&&w.token===it.token)||w.query===it.query)}
+async function saveWatch(){try{await userDoc().set({scoutWatch:watch},{merge:true})}catch(e){toast('Could not save: '+esc(e.message))}}
+function watchEntry(it){const b=(it.deals||[]).find(d=>!d.resale&&d.sure!==false)||(it.deals||[])[0]||{};
+  return{id:'w'+Date.now().toString(36),query:it.query,token:it.token||'',title:it.title,image:it.image||'',price:b.price||0,store:b.source||'',checked:Date.now(),deal:it.deal||null,...(it.fit&&(it.fit.g||it.fit.size)?{fit:{g:it.fit.g||'',size:it.fit.size||''}}:{})}}
+function refreshWatch(w,it){const e=watchEntry(it);if(e.price&&(e.price!==w.price||Date.now()-(w.checked||0)>3600000)){Object.assign(w,{price:e.price,store:e.store,checked:e.checked,deal:e.deal,token:e.token||w.token,image:w.image||e.image});saveWatch()}}
+async function addWatch(it){if(watchFind(it))return true;if(watch.length>=MAX_WATCH){toast(`Your watchlist is full (${MAX_WATCH}). Remove something first.`);return false}
+  watch=[watchEntry(it),...watch];await saveWatch();return true}
+$('watchbtn').onclick=async()=>{if(!cur)return;const w=watchFind(cur);
+  if(w){watch=watch.filter(x=>x!==w);await saveWatch();$('watchbtn').textContent='Save to watchlist';toast('Removed from your watchlist.');render();return}
+  if(await addWatch(cur)){$('watchbtn').textContent='On your watchlist ✓';toast('<b>Saved</b>&nbsp;to your watchlist. Tap it anytime for today\'s prices.');render()}};
+function watchCard(w){const age=w.checked?new Date(w.checked).toLocaleDateString([], {month:'short',day:'numeric'}):'';
+  return `<button class="item" data-watch="${esc(w.id)}" style="border-left-color:var(--line)"><span class="ic">${icon(w)}</span><span><span class="nm">${esc(w.title)}</span><br><span class="sub">${w.fit&&fitLabel(w.fit)?`<b>${esc(fitLabel(w.fit))}</b> · `:''}${w.price?`Last seen ${fmt(w.price)}${w.store?' at '+esc(w.store):''}${age?' · '+age:''}`:'Saved'}</span></span><span class="pr"><span class="sub" style="color:var(--acc);font-weight:700">Check ›</span></span></button>`}
+
+// ---------- slots full: invite or save for later ----------
+function openFull(){const room=Math.max(0,10-Math.min(10,bonus));
+  $('fulltitle').textContent=`All ${limit()} slots are full`;
+  $('fullnote').innerHTML=room?`Invite a friend and you get another tracking slot when they join (up to ${room} more). Or save this to your watchlist for now and move it over when a slot opens.`:'You\'ve earned every bonus slot, nice. Save this to your watchlist, or stop tracking something to make room.';
+  $('fullinvite').hidden=!room;$('fullwatch').hidden=!cur||!!watchFind(cur);$('fullmodal').hidden=false}
+$('fullinvite').onclick=()=>{$('fullmodal').hidden=true;$('invite').click()};
+$('fullwatch').onclick=async()=>{$('fullmodal').hidden=true;if(cur&&await addWatch(cur)){$('sheet').classList.remove('on');toast('<b>Saved</b>&nbsp;to your watchlist. It\'s under Tracked.');render()}};
+$('fullcancel').onclick=()=>{$('fullmodal').hidden=true};
+$('fullmodal').addEventListener('click',e=>{if(e.target.id==='fullmodal')$('fullmodal').hidden=true});
 $('day').onchange=e=>{$('app').classList.toggle('day',e.target.checked);try{localStorage.setItem('ss-day',e.target.checked?'1':'')}catch(x){}};
 try{if(localStorage.getItem('ss-day')){$('day').checked=true;$('app').classList.add('day')}}catch(x){}
 }
