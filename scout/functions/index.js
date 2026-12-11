@@ -59,14 +59,15 @@ async function withRating(r, q) {
 // scans can skip the search step; deal is the great/fair/wait rating.
 async function cachedSearch(query, token = '') {
   const q = query.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 200);
-  const ref = db.collection('searchCache').doc(crypto.createHash('sha1').update(q + '|' + token).digest('hex'));
+  // Keyed on the exact product when known, so everyone tracking it shares one search.
+  const ref = db.collection('searchCache').doc(crypto.createHash('sha1').update(token ? 'tok|' + token : 'q|' + q).digest('hex'));
   const snap = await ref.get();
-  if (snap.exists && snap.get('v') === 2 && Date.now() - snap.get('at') < CACHE_MINUTES * 60000) {
-    return withRating({ deals: tagDeals(snap.get('deals')), token: snap.get('token') || '', title: snap.get('title') || '' }, q);
+  if (snap.exists && snap.get('v') === 3 && Date.now() - snap.get('at') < CACHE_MINUTES * 60000) {
+    return withRating({ deals: tagDeals(snap.get('deals')), token: snap.get('token') || '', title: snap.get('title') || '', brandStore: snap.get('brandStore') || null }, q);
   }
   const r = await lookupStores(q, SERPAPI_KEY.value(), { token });
   // The cache keeps plain links; affiliate tags are added on the way out, so changing an ID applies at once.
-  await ref.set({ v: 2, q, deals: r.deals, token: r.token || '', title: r.title || '', at: Date.now() });
+  await ref.set({ v: 3, q, deals: r.deals, token: r.token || '', title: r.title || '', brandStore: r.brandStore || null, at: Date.now() });
   try {
     await recordPrice(logRef(r.title, q), r.title, r.deals);
   } catch (e) {
@@ -114,18 +115,20 @@ async function scanUser(uid) {
   const fresh = {};
   const tokens = {};
   const ratings = {};
+  const brands = {};
   for (const it of items) {
     try {
       const r = await cachedSearch(it.query, it.token || '');
       fresh[it.id] = r.deals;
       if (r.token) tokens[it.id] = r.token;
       if (r.deal) ratings[it.id] = r.deal;
+      if (r.brandStore) brands[it.id] = r.brandStore;
     } catch (e) {
       logger.warn('search failed', { uid, item: it.title, err: e.message });
     }
   }
   const { items: scanned0, alerts } = applyScan(items, fresh, { onlyTarget: !!data.scoutOnlyTarget });
-  const scanned = scanned0.map((i) => ({ ...i, ...(tokens[i.id] ? { token: tokens[i.id] } : {}), ...(ratings[i.id] ? { deal: ratings[i.id] } : {}) }));
+  const scanned = scanned0.map((i) => ({ ...i, ...(tokens[i.id] ? { token: tokens[i.id] } : {}), ...(ratings[i.id] ? { deal: ratings[i.id] } : {}), ...(brands[i.id] ? { brandStore: brands[i.id] } : {}) }));
 
   await db.runTransaction(async (tx) => {
     const latest = (await tx.get(ref)).data() || {};
@@ -144,14 +147,44 @@ async function scanUser(uid) {
   return { drops: alerts.length };
 }
 
+// "Popular on Sale Scout": how many people track each product. Names and counts only,
+// never who. Written to stats/popular, which signed-in users can read.
+async function buildPopular(userDocs) {
+  const byProduct = new Map();
+  for (const doc of userDocs) {
+    const seen = new Set();
+    for (const it of doc.get('scoutItems') || []) {
+      const key = it.token || String(it.title || it.query).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const p = byProduct.get(key) || { count: 0 };
+      p.count++;
+      const best = (it.deals || [])[0] || {};
+      if (!p.title || (it.checked || 0) > (p.checked || 0)) {
+        Object.assign(p, {
+          title: it.title || it.query, query: it.query || '', token: it.token || '', image: it.image || '',
+          price: best.price || 0, store: best.source || '', deal: it.deal || null, checked: it.checked || 0,
+        });
+      }
+      byProduct.set(key, p);
+    }
+  }
+  const items = [...byProduct.values()]
+    .sort((a, b) => b.count - a.count || (b.checked || 0) - (a.checked || 0))
+    .slice(0, 20)
+    .map(({ checked, ...p }) => p);
+  await db.collection('stats').doc('popular').set({ items, at: Date.now() });
+}
+
 exports.search = onRequest({ secrets: [SERPAPI_KEY], maxInstances: 5, timeoutSeconds: 60 }, async (req, res) => {
   const user = await signedInUser(req);
   if (!user) return res.status(401).json({ error: 'Sign in first.' });
   const q = await toQuery(String(req.query.q || ''));
+  const t = String(req.query.t || '').slice(0, 2000); // product token, from the Popular list
   if (!q) return res.status(400).json({ error: "Couldn't read that. Try typing the product name, like \"AirPods Pro 2\"." });
   try {
-    const r = await cachedSearch(q);
-    res.json({ query: q, deals: r.deals, token: r.token || '', title: r.title || '', deal: r.deal || null });
+    const r = await cachedSearch(q, t);
+    res.json({ query: q, deals: r.deals, token: r.token || '', title: r.title || '', deal: r.deal || null, brandStore: r.brandStore || null });
   } catch (e) {
     logger.error('search error', e);
     res.status(502).json({ error: 'Price search failed. Try again in a minute.' });
@@ -174,6 +207,11 @@ exports.hourlyScan = onSchedule(
   async () => {
     const users = await db.collection('users').where('scoutCount', '>', 0).get();
     let drops = 0;
+    try {
+      await buildPopular(users.docs);
+    } catch (e) {
+      logger.error('popular list failed', { err: e.message });
+    }
     for (const doc of users.docs) {
       try {
         drops += (await scanUser(doc.id)).drops;

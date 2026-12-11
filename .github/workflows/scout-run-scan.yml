@@ -1,0 +1,13 @@
+# Manual: runs the scheduled price scan right now (also rebuilds the Popular list).
+name: Sale Scout run scan now
+on: workflow_dispatch
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger the scheduled scan
+        run: |
+          echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_SALE_SCOUT }}' > "$RUNNER_TEMP/sa.json"
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+          gcloud scheduler jobs run firebase-schedule-hourlyScan-us-central1 --location us-central1 --project sale-scout-ff2a5
+          rm -f "$RUNNER_TEMP/sa.json"

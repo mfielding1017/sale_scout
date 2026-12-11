@@ -250,6 +250,9 @@ async function searchShopping(q, apiKey, fetchImpl = fetch) {
     // A barcode search is already an exact match on Google's side, so word scoring doesn't apply.
     let confidence = barcode ? 80 : smartMatchConfidence(q, title, rawSource, price);
     if (!barcode && kidsMismatch(q, title)) confidence -= 40;
+    // Men's vs women's: a small penalty when the listing names the other one.
+    if (!barcode && /\bwomen'?s?\b/i.test(title) && !/\bwomen/i.test(q)) confidence -= 15;
+    if (!barcode && /\bmen'?s\b/i.test(title) && /\bwomen/i.test(q)) confidence -= 15;
     if (confidence < 25) continue; // lower than the old API's 35: its scoring favors a few big stores
     const lower = title.toLowerCase();
     const deal = {
@@ -395,7 +398,7 @@ const MAJOR = new Set([
   'gamestop', 'staples', 'officedepot', 'wayfair', 'ikea', 'chewy', 'petsmart', 'petco',
   'ulta', 'ultabeauty', 'sephora', 'cvs', 'cvspharmacy', 'walgreens', 'kroger', 'meijer',
   'barnesnoble', 'barnesandnoble', 'lego', 'gap', 'oldnavy', 'uniqlo', 'hm', 'tjmaxx',
-  'marshalls', 'crateandbarrel', 'williamssonoma', 'potterybarn', 'qvc', 'hsn', 'verizon', 'att',
+  'marshalls', 'academysportsoutdoors', 'academysports', 'dickssportinggoodsstore', 'crateandbarrel', 'williamssonoma', 'potterybarn', 'qvc', 'hsn', 'verizon', 'att',
 ]);
 
 // Major if it's on the list, or it's the brand's own store (source "Dyson" for a Dyson product).
