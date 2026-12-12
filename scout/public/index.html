@@ -402,8 +402,10 @@ select.fld{appearance:auto}
     <input class="fld" id="bother" placeholder="Store name" maxlength="40" hidden aria-label="Store name">
     <div class="two"><label class="lbl">Price you paid<input class="fld" id="bpaid" inputmode="decimal" placeholder="$"></label><label class="lbl">Date<input class="fld" id="bdate" type="date"></label></div>
     <label class="lbl inl" id="bmemrow" hidden>My Best Buy Plus or Total member<input type="checkbox" class="tg" id="bmem"></label>
+    <label class="lbl inl" id="bexrow" hidden><span>On clearance, a doorbuster, or sold by another seller on the store's site</span><input type="checkbox" class="tg" id="bex"></label>
     <label class="lbl" id="bdaysrow" hidden>Days the store gives for price adjustments (check its website)<input class="fld" id="bdays" inputmode="numeric" placeholder="e.g. 14, or leave blank"></label>
     <p class="note" id="bpolicy" style="margin:0"></p>
+    <label class="lbl" id="buntilrow">Watch until (change it if your receipt shows a different deadline)<input class="fld" id="buntil" type="date"></label>
     <div class="row"><button class="btn ghost" id="bcancel" type="button" style="flex:0 0 110px">Cancel</button><button class="btn" id="bsave" type="button">Watch the price</button></div>
   </div>
 </div>
@@ -766,32 +768,49 @@ const endOfDay=ms=>{const d=new Date(ms);d.setHours(23,59,59,999);return d.getTi
 function slotsUsed(){return items.filter(x=>!x.bought).length}
 function policyFor(store,mem,customDays){const P=POLICY[skey(store)];if(P)return{known:true,P,days:P.member&&mem?P.member:P.days};const n=parseInt(customDays,10);return{known:false,days:n>0&&n<=90?n:0}}
 let bItem=null,bStores=[];
-function openBought(){if(!cur)return;bItem=cur;const seen=new Set();bStores=[];
+const isoDay=ms=>new Date(ms).toLocaleDateString('en-CA');
+const dayOf=id=>{const m=$(id).value.match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(+m[1],m[2]-1,+m[3]).getTime():0};
+const dateVal=()=>dayOf('bdate')||Date.now();
+let bUntilTouched=false;
+function openBought(edit){if(!cur)return;bItem=cur;const seen=new Set();bStores=[];
   for(const d of cur.deals){if(d.resale||d.sure===false)continue;const k=skey(d.source);if(seen.has(k))continue;seen.add(k);bStores.push(d)}
   $('bstore').innerHTML=bStores.map((d,i)=>`<option value="${i}">${esc(d.source)} · ${fmt(d.price)}</option>`).join('')+'<option value="other">Somewhere else</option>';
-  const today=new Date().toLocaleDateString('en-CA');$('bdate').value=today;$('bdate').max=today;
-  $('bmem').checked=false;$('bdays').value='';$('bother').value='';pickBStore();$('boughtmodal').hidden=false}
+  const today=isoDay(Date.now());$('bdate').max=today;$('bmem').checked=false;$('bex').checked=false;$('bdays').value='';$('bother').value='';bUntilTouched=false;
+  const b=edit===true&&cur.bought;
+  if(b){const idx=bStores.findIndex(d=>skey(d.source)===skey(b.store));$('bstore').value=idx>=0?String(idx):'other';pickBStore();if(idx<0)$('bother').value=b.store;
+    $('bpaid').value=String(b.paid);$('bdate').value=isoDay(b.at);$('bmem').checked=skey(b.store)==='bestbuy'&&b.days===60;$('bex').checked=!!b.excluded;
+    if(!POLICY[skey(b.store)]&&b.days>0)$('bdays').value=String(b.days);updBPolicy();$('buntil').value=isoDay(b.until);bUntilTouched=true;$('bsave').textContent='Save changes'}
+  else{$('bdate').value=today;pickBStore();$('bsave').textContent='Watch the price'}
+  $('boughtmodal').hidden=false}
 function bStoreName(){const v=$('bstore').value;return v==='other'?$('bother').value.trim():((bStores[+v]||{}).source||'')}
 function pickBStore(){const v=$('bstore').value;$('bother').hidden=v!=='other';$('bpaid').value=v==='other'?'':String((bStores[+v]||{}).price||'');updBPolicy()}
-const dateVal=()=>{const m=$('bdate').value.match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(+m[1],m[2]-1,+m[3]).getTime():Date.now()};
-function updBPolicy(){const name=bStoreName(),pol=policyFor(name,$('bmem').checked,$('bdays').value);
-  $('bmemrow').hidden=skey(name)!=='bestbuy';$('bdaysrow').hidden=!name||pol.known;
-  const until=endOfDay(dateVal()+(pol.days||14)*DAY);let t;
+// What applies: the store's days (0 = no refunds), unless the item was clearance or a marketplace seller.
+function bTerms(){const name=bStoreName(),pol=policyFor(name,$('bmem').checked,$('bdays').value),refunds=pol.days>0,excluded=refunds&&$('bex').checked;
+  return{name,pol,refunds,excluded,days:excluded?0:pol.days,watch:refunds?pol.days:14}}
+function updBPolicy(){const {name,pol,refunds,excluded,watch}=bTerms();
+  $('bmemrow').hidden=skey(name)!=='bestbuy';$('bdaysrow').hidden=!name||pol.known;$('bexrow').hidden=!refunds;
+  if(!bUntilTouched)$('buntil').value=isoDay(dateVal()+watch*DAY);
+  const until=endOfDay(dayOf('buntil')||dateVal()+watch*DAY),sn=pol.known?pol.P.name:name;let t;
   if(!name)t='Pick the store, or type its name.';
-  else if(pol.known&&pol.days>0)t=`<b>${esc(pol.P.name)}</b> refunds the difference if its own price drops within ${pol.days} days. Sale Scout will watch ${poss(pol.P.name)} price until <b>${dstr(until)}</b> and tell you if it drops. <span style="opacity:.8">Policies change, so confirm with the store.</span>`;
-  else if(pol.known)t=`<b>${esc(pol.P.name)}</b> doesn't refund price drops after you buy. Sale Scout will still watch for 14 days, until ${dstr(until)}, and tell you if it gets cheaper, so you can decide whether to return it and buy again.`;
-  else if(pol.days>0)t=`Sale Scout will watch ${poss(name)} price for ${pol.days} days, until <b>${dstr(until)}</b>, and tell you when to ask for the difference.`;
-  else t=`Sale Scout doesn't know ${poss(name)} policy. If the store gives price adjustments, enter how many days. Otherwise Sale Scout watches for 14 days and tells you if it gets cheaper.`;
+  else if(excluded)t=`Clearance, doorbuster and other-seller items usually don't get ${poss(sn)} price adjustment. Sale Scout will still watch until ${dstr(until)} and tell you if it gets cheaper.`;
+  else if(pol.known&&refunds)t=`<b>${esc(sn)}</b> refunds the difference if its own price drops within ${pol.days} days. Sale Scout will watch ${poss(sn)} price until <b>${dstr(until)}</b> and tell you if it drops. <span style="opacity:.8">Usually not for clearance or items from other sellers on their site. Policies change, so confirm with the store.</span>`;
+  else if(pol.known)t=`<b>${esc(sn)}</b> doesn't refund price drops after you buy. Sale Scout will still watch until ${dstr(until)} and tell you if it gets cheaper, so you can decide whether to return it and buy again.`;
+  else if(refunds)t=`Sale Scout will watch ${poss(name)} price until <b>${dstr(until)}</b> and tell you when to ask for the difference.`;
+  else t=`Sale Scout doesn't know ${poss(name)} policy. If the store gives price adjustments, enter how many days. Otherwise Sale Scout watches until ${dstr(until)} and tells you if it gets cheaper.`;
   $('bpolicy').innerHTML=t}
-$('bstore').onchange=pickBStore;['bother','bdays','bdate'].forEach(i=>{$(i).oninput=updBPolicy});$('bmem').onchange=updBPolicy;
+$('bstore').onchange=pickBStore;['bother','bdays','bdate'].forEach(i=>{$(i).oninput=updBPolicy});$('bmem').onchange=updBPolicy;$('bex').onchange=updBPolicy;
+$('buntil').oninput=()=>{bUntilTouched=true;updBPolicy()};
 $('bcancel').onclick=()=>{$('boughtmodal').hidden=true};
-$('boughtbtn').onclick=openBought;
-$('bsave').onclick=async()=>{const name=bStoreName(),paid=parseFloat($('bpaid').value.replace(/[^0-9.]/g,''));
+$('boughtbtn').onclick=()=>openBought(false);
+document.addEventListener('click',e=>{if(e.target.id==='beditb')openBought(true)});
+$('bsave').onclick=async()=>{const {name,pol,excluded,days,watch}=bTerms(),paid=parseFloat($('bpaid').value.replace(/[^0-9.]/g,''));
   if(!name){toast('Pick the store you bought it from.');return}
   if(!(paid>0)){toast('Enter the price you paid.');return}
-  const pol=policyFor(name,$('bmem').checked,$('bdays').value),at=dateVal(),until=endOfDay(at+(pol.days||14)*DAY);
-  if(until<Date.now()){toast("That purchase is already past the store's price adjustment window.");return}
-  const bought={store:pol.known?pol.P.name:name.slice(0,40),paid:Math.round(paid*100)/100,at,until,days:pol.days};
+  const at=dateVal(),until=endOfDay(dayOf('buntil')||at+watch*DAY);
+  if(until<at){toast("The deadline can't be before the purchase date.");return}
+  if(until>at+120*DAY){toast('Pick a deadline within 120 days of the purchase.');return}
+  if(until<Date.now()){toast("That deadline has already passed.");return}
+  const bought={store:pol.known?pol.P.name:name.slice(0,40),paid:Math.round(paid*100)/100,at,until,days,...(excluded?{excluded:true}:{})};
   const ex=items.find(x=>x.id===bItem.id);
   if(ex)ex.bought=bought;
   else{if(items.filter(x=>x.bought&&!x.bought.closed).length>=10){toast('You can watch up to 10 purchases at once.');return}
@@ -806,6 +825,7 @@ function boughtBlock(it){const b=it.bought,P=POLICY[skey(b.store)],open=Date.now
   else if(diff>=1)h+=`<span>${esc(b.store)} is now ${fmt(b.now)}, ${fmt(diff)} less than you paid. If they won't refund the difference, you may be able to return it and buy again.</span>`;
   else h+=`<span>Watching ${poss(b.store)} price until ${dstr(b.until)}${typeof b.now==='number'?` · now ${fmt(b.now)}`:''}. You'll get an alert if it drops.</span>`;
   if(P&&P.how)h+=`<details><summary>How to ask for the difference</summary><p class="note" style="margin:0">${esc(P.how)} Policies change, so confirm with ${esc(P.name)}.</p></details>`;
+  if(open)h+=`<button id="beditb" type="button" style="justify-self:start;color:var(--acc);font-weight:600;text-decoration:underline;min-height:32px">Edit purchase or deadline</button>`;
   return `<div class="bought">${h}</div>`}
 function boughtCard(it){const b=it.bought,open=Date.now()<=b.until&&!b.closed,diff=typeof b.now==='number'?b.paid-b.now:0;
   const right=open&&diff>=1&&b.days>0?`<span class="drop money" style="background:var(--ok)">Claim ${fmt(diff)}</span>`:`<b class="money">${fmt(typeof b.now==='number'?b.now:b.paid)}</b>`;
