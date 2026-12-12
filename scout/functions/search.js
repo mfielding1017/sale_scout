@@ -452,6 +452,23 @@ function brandStore(title, deals) {
   return { name, link: base + encodeURIComponent(String(title).slice(0, 80)) };
 }
 
+// Unknown sellers far below the real stores are usually fakes or scam sites ($110 "Coach" bags).
+// With a big store to compare against: hide unknown sellers under 60% of the big store's lowest
+// price. Without one: hide anything under 45% of the typical price. Resale listings are left
+// alone (they're labeled and never count as the best price).
+const FAKE_VS_MAJOR = 0.6;
+const FAKE_VS_TYPICAL = 0.45;
+function dropTooCheap(deals) {
+  const real = deals.filter((d) => d.major && d.sure && d.price > 0).map((d) => d.price);
+  let floor = 0;
+  if (real.length) floor = Math.min(...real) * FAKE_VS_MAJOR;
+  else {
+    const p = deals.filter((d) => !d.resale && d.price > 0).map((d) => d.price).sort((x, y) => x - y);
+    if (p.length >= 3) floor = p[Math.floor(p.length / 2)] * FAKE_VS_TYPICAL;
+  }
+  return floor ? deals.filter((d) => d.resale || d.major || d.price >= floor) : deals;
+}
+
 // Order: major stores with a confident match, then other confident matches, then the rest.
 function sortDeals(deals, productTitle = '') {
   for (const d of deals) {
@@ -460,7 +477,7 @@ function sortDeals(deals, productTitle = '') {
     if (d.resale) d.sure = false;
   }
   const tier = (d) => (d.sure && d.major ? 0 : d.sure ? 1 : 2);
-  return deals.sort((a, b) => tier(a) - tier(b) || a.price - b.price).slice(0, 20);
+  return dropTooCheap(deals).sort((a, b) => tier(a) - tier(b) || a.price - b.price).slice(0, 20);
 }
 
-module.exports = { normalizeRetailerSource, isResale, brandStore, isBarcode, searchShopping, productStores, lookupStores, queryFromUrl, smartMatchConfidence, isMajor, sortDeals };
+module.exports = { dropTooCheap, normalizeRetailerSource, isResale, brandStore, isBarcode, searchShopping, productStores, lookupStores, queryFromUrl, smartMatchConfidence, isMajor, sortDeals };
