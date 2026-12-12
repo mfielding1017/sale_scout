@@ -427,6 +427,15 @@ select.fld{appearance:auto}
     <div class="row"><button class="btn ghost" id="delcancel" type="button" style="flex:0 0 110px">Cancel</button><button class="btn" id="delgo" type="button" style="background:var(--red);color:#fff">Delete everything</button></div>
   </div>
 </div>
+<div class="modal" id="askmodal" hidden role="dialog" aria-modal="true" aria-label="Did you buy it?">
+  <div class="mbox">
+    <h3>Did you buy it?</h3>
+    <p id="askq" style="margin:0"></p>
+    <p class="note" id="asknote" style="margin:0"></p>
+    <button class="btn" id="askyes" type="button">Yes, watch for money back</button>
+    <div class="row"><button class="btn ghost" id="asklater" type="button">Not yet</button><button class="btn ghost" id="askno" type="button">No</button></div>
+  </div>
+</div>
 <div class="modal" id="pmmodal" hidden role="dialog" aria-modal="true" aria-label="Price match proof">
   <div class="mbox pmproof" id="pmbox"></div>
 </div>
@@ -665,7 +674,7 @@ function renderPopular(){const mine=new Set(items.map(i=>i.token||'').filter(Boo
 
 // ---------- usage stats (counts only) ----------
 function ev(type){if(!me)return Promise.resolve();return api('/api/event',{post:true,keep:true,body:{type}}).catch(()=>{})}
-document.addEventListener('click',e=>{if(e.target.closest('#board a, #others a'))ev('storeClick')},true);
+document.addEventListener('click',e=>{const a=e.target.closest('#board a, #others a');if(a){ev('storeClick');notePurchaseTap(a)}},true);
 
 // ---------- Google sign-in ----------
 const gprov=new firebase.auth.GoogleAuthProvider();gprov.setCustomParameters({prompt:'select_account'});
@@ -676,7 +685,7 @@ auth.getRedirectResult().catch(x=>{$('err').textContent=authErr(x)});
 // ---------- first visit: invite credit, owner check, walkthrough ----------
 let firstLoadDone=false,introStep=0;
 async function checkOwner(){try{const t=await me.getIdTokenResult(true);isOwner=!!t.claims.owner}catch(e){isOwner=false}$('ownerrow').hidden=!isOwner;if(isOwner&&location.hash==='#admin')openAdmin()}
-function afterFirstLoad(d){if(firstLoadDone)return;firstLoadDone=true;ev('open').then(checkOwner);
+function afterFirstLoad(d){if(firstLoadDone)return;firstLoadDone=true;setTimeout(maybeAskBought,1500);ev('open').then(checkOwner);
   if(!d.scoutJoined)api('/api/event',{post:true,body:{type:'signup',ref:pendingRef||''}}).then(r=>{try{localStorage.removeItem('ss-ref')}catch(e){}if(r&&r.credited)toast('<b>Welcome!</b>&nbsp;Your friend just earned an extra slot.')}).catch(()=>{});
   myName=d.scoutName||'';listenLists();
   if(pendingList){openJoin();return}
@@ -1013,6 +1022,41 @@ $('testpush').onclick=async e=>{e.preventDefault();const b=$('testpush');b.disab
   try{const r=await api('/api/testpush',{post:true,body:{}});
     toast(r.sent?`<b>Sent.</b>&nbsp;It should show up in a few seconds${r.devices>1?` on your ${r.devices} devices`:''}. Nothing? Check your phone's notification settings for ${NATIVE?'Sale Scout':'your browser'}.`:"Couldn't reach this device. Turn Push alerts off and on again, then try another test.",8000)}
   catch(x){toast(esc(x.message),6000)}finally{setTimeout(()=>{b.disabled=false},3000)}};
+
+// ---------- "Did you buy it?": after tapping a store that refunds price drops ----------
+// The tap is remembered on this device; when the person comes back to Sale Scout (a few minutes
+// to a week later) the app asks once. "Yes" opens "I bought this" already filled in.
+const PEND_KEY='ss-pending',ASK_AFTER=3*60000,ASK_UNTIL=7*DAY;
+// Already watching a purchase of this product? (Searches get new ids, so match by product too.)
+const boughtAlready=p=>items.some(x=>x.bought&&!x.bought.closed&&(x.id===p.id||(p.token&&x.token===p.token)||x.query===p.query));
+function readPend(){try{return JSON.parse(localStorage.getItem(PEND_KEY)||'null')}catch(e){return null}}
+function writePend(p){try{p?localStorage.setItem(PEND_KEY,JSON.stringify(p)):localStorage.removeItem(PEND_KEY)}catch(e){}}
+function notePurchaseTap(a){if(!cur)return;const name=((a.querySelector('.st')||{}).textContent||'').trim();
+  const d=(cur.deals||[]).find(x=>x.source===name);if(!d||d.resale||d.sure===false)return;
+  const P=POLICY[skey(d.source)];if(!P||!P.days)return; // only stores that refund drops
+  if(boughtAlready(cur))return;
+  writePend({id:cur.id,query:cur.query,token:cur.token||'',title:cur.title,image:cur.image||'',fit:cur.fit&&(cur.fit.g||cur.fit.size)?cur.fit:null,deal:cur.deal||null,brandStore:cur.brandStore||null,deals:(cur.deals||[]).slice(0,10),store:d.source,price:d.price,at:Date.now()})}
+let askPend=null;
+function maybeAskBought(){if(!me||!firstLoadDone)return;const p=readPend();if(!p)return;const age=Date.now()-p.at;
+  if(age>ASK_UNTIL){writePend(null);return}
+  if(age<ASK_AFTER||(p.snooze&&p.snooze>Date.now()))return;
+  if(document.querySelector('.modal:not([hidden])')||document.querySelector('.sheet.on'))return; // don't interrupt
+  if(boughtAlready(p)){writePend(null);return}
+  const P=POLICY[skey(p.store)];if(!P||!P.days){writePend(null);return}
+  askPend=p;
+  $('askq').innerHTML=`<b>${esc(p.title)}</b> at ${esc(p.store)} for ${fmt(p.price)}?`;
+  $('asknote').textContent=`${P.name} refunds the difference if its own price drops within ${P.days} days${P.member?' ('+P.member+' for members)':''}. Sale Scout can watch it and tell you when to ask.`;
+  $('askmodal').hidden=false}
+$('askyes').onclick=()=>{const p=askPend;$('askmodal').hidden=true;writePend(null);if(!p)return;
+  const ex=items.find(x=>x.id===p.id);
+  cur=ex?{...ex,saved:true}:{id:p.id,query:p.query,token:p.token,title:p.title,image:p.image,fit:p.fit,deal:p.deal,brandStore:p.brandStore,deals:p.deals,history:[{p:p.deals[0]?p.deals[0].price:p.price,t:p.at}]};
+  openBought(false);
+  const idx=bStores.findIndex(d=>skey(d.source)===skey(p.store));
+  if(idx>=0){$('bstore').value=String(idx);pickBStore()}else{$('bstore').value='other';pickBStore();$('bother').value=p.store}
+  $('bpaid').value=String(p.price);$('bdate').value=isoDay(p.at);updBPolicy()};
+$('asklater').onclick=()=>{$('askmodal').hidden=true;const p=readPend();if(p){p.snooze=Date.now()+DAY;writePend(p)}toast("OK, I'll ask again tomorrow.")};
+$('askno').onclick=()=>{$('askmodal').hidden=true;writePend(null)};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(maybeAskBought,800)});
 $('day').onchange=e=>{$('app').classList.toggle('day',e.target.checked);try{localStorage.setItem('ss-day',e.target.checked?'1':'')}catch(x){}};
 try{if(localStorage.getItem('ss-day')){$('day').checked=true;$('app').classList.add('day')}}catch(x){}
 }
