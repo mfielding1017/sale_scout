@@ -8,6 +8,7 @@
 //   dealPage    GET  /d/<id>             the public page behind a deal link
 //   feedback    POST /api/feedback       saves a note and pushes it to the owner's devices
 //   list        POST /api/list           shared gift lists: create, join, leave, rename, delete
+//   testpush    POST /api/testpush       sends a test notification to the caller's devices
 //   account     POST /api/account        deletes the person's account and data
 const { onRequest } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
@@ -116,11 +117,18 @@ function alertText(a) {
   return { title: `Price drop: ${a.name}`, body: `${a.store} now ${money(a.to)} (was ${money(a.from)})${a.hit ? ' · hit your target' : ''}${size}` };
 }
 
-async function sendPush(uid, tokens, alerts) {
-  if (!tokens || !tokens.length || !alerts.length) return;
+function pushText(alerts) {
   const one = alertText(alerts[0]);
   const title = alerts.length > 1 ? (alerts.every((x) => (x.kind || 'drop') === 'drop') ? `${alerts.length} price drops` : `${alerts.length} updates on Sale Scout`) : one.title;
   const body = alerts.length > 1 ? alerts.map((x) => `${x.name}: ${money(x.to)}`).join(' · ') : one.body;
+  return { title, body };
+}
+
+// Sends one notification per device. Returns { sent, failed }; removes tokens that no longer work.
+async function sendPush(uid, tokens, alerts, text) {
+  tokens = [...new Set((tokens || []).filter(Boolean))];
+  if (!tokens.length || !alerts.length) return { sent: 0, failed: 0 };
+  const { title, body } = text || pushText(alerts);
   const res = await admin.messaging().sendEachForMulticast({
     tokens,
     notification: { title, body },
@@ -130,9 +138,14 @@ async function sendPush(uid, tokens, alerts) {
   });
   const dead = tokens.filter((t, i) => {
     const r = res.responses[i];
-    return !r.success && /registration-token-not-registered|invalid-argument/.test(r.error && r.error.code);
+    return !r.success && /registration-token-not-registered|invalid-registration-token|invalid-argument/.test(r.error && r.error.code);
   });
   if (dead.length) await db.collection('users').doc(uid).update({ scoutTokens: admin.firestore.FieldValue.arrayRemove(...dead) });
+  const failed = res.responses.filter((r) => !r.success);
+  const out = { sent: res.successCount ?? res.responses.length - failed.length, failed: failed.length };
+  if (failed.length) logger.warn('push failures', { uid, ...out, removed: dead.length, codes: failed.map((r) => r.error && r.error.code).slice(0, 5) });
+  else logger.info('push sent', { uid, ...out, alerts: alerts.length });
+  return out;
 }
 
 async function scanUser(uid) {
@@ -557,5 +570,27 @@ exports.account = onRequest({ maxInstances: 5, timeoutSeconds: 120 }, async (req
   } catch (e) {
     logger.error('account delete failed', e);
     res.status(500).json({ error: "Couldn't delete everything. Try again, or send feedback and we'll do it for you." });
+  }
+});
+
+// ---------- test alert: lets anyone check that notifications reach their phone ----------
+exports.testpush = onRequest({ maxInstances: 5, timeoutSeconds: 20 }, async (req, res) => {
+  const user = await signedInUser(req);
+  if (!user) return res.status(401).json({ error: 'Sign in first.' });
+  const ref = db.collection('users').doc(user.uid);
+  const data = (await ref.get()).data() || {};
+  const tokens = data.scoutTokens || [];
+  if (!tokens.length) return res.status(400).json({ error: 'Turn on Push alerts on this device first.' });
+  if (Date.now() - (data.scoutLastTest || 0) < 30000) return res.status(429).json({ error: 'Give it 30 seconds between test alerts.' });
+  await ref.set({ scoutLastTest: Date.now() }, { merge: true });
+  try {
+    const r = await sendPush(user.uid, tokens, [{ kind: 'test' }], {
+      title: 'Price drop: Sale Scout test',
+      body: "Notifications work. This is what you'll see when something you track gets cheaper.",
+    });
+    res.json({ ...r, devices: tokens.length });
+  } catch (e) {
+    logger.error('test push failed', e);
+    res.status(500).json({ error: "Couldn't send. Try again in a minute." });
   }
 });

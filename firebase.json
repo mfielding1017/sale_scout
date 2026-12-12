@@ -67,6 +67,13 @@
         }
       },
       {
+        "source": "/api/testpush",
+        "function": {
+          "functionId": "testpush",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/d/**",
         "function": {
           "functionId": "dealPage",

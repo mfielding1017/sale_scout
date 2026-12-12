@@ -200,6 +200,7 @@ h2{font:700 18px/1.1 "Barlow Condensed",sans-serif;margin:18px 2px 10px}
   <div class="set">
     <label>Daylight mode<input type="checkbox" class="tg" id="day"></label>
     <label>Push alerts on this device<input type="checkbox" class="tg" id="push"></label>
+    <label id="testrow">Check that alerts reach this phone<button class="btn ghost" id="testpush" type="button" style="height:38px;width:auto;padding:0 14px;font-size:13px">Send a test</button></label>
     <label>Only show major stores<input type="checkbox" class="tg" id="majorOnly" checked></label>
     <label>Only alert at my target price<input type="checkbox" class="tg" id="onlyTarget"></label>
   </div>
@@ -1006,6 +1007,12 @@ if(NATIVE){$('apple').hidden=PLAT!=='ios';$('apple').onclick=()=>nativeSignIn('a
   document.documentElement.classList.add('native');
   // already allowed notifications? keep this phone's token current
   auth.onAuthStateChanged(u=>{if(!u)return;nplugin('FirebaseMessaging').then(async({p:FM})=>{const p=await FM.checkPermissions();if(p.receive==='granted'){const {token}=await FM.getToken();myToken=token;await userDoc().set({scoutTokens:firebase.firestore.FieldValue.arrayUnion(token)},{merge:true})}}).catch(()=>{})})}
+
+// ---------- test alert ----------
+$('testpush').onclick=async e=>{e.preventDefault();const b=$('testpush');b.disabled=true;
+  try{const r=await api('/api/testpush',{post:true,body:{}});
+    toast(r.sent?`<b>Sent.</b>&nbsp;It should show up in a few seconds${r.devices>1?` on your ${r.devices} devices`:''}. Nothing? Check your phone's notification settings for ${NATIVE?'Sale Scout':'your browser'}.`:"Couldn't reach this device. Turn Push alerts off and on again, then try another test.",8000)}
+  catch(x){toast(esc(x.message),6000)}finally{setTimeout(()=>{b.disabled=false},3000)}};
 $('day').onchange=e=>{$('app').classList.toggle('day',e.target.checked);try{localStorage.setItem('ss-day',e.target.checked?'1':'')}catch(x){}};
 try{if(localStorage.getItem('ss-day')){$('day').checked=true;$('app').classList.add('day')}}catch(x){}
 }

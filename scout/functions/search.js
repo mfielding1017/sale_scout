@@ -216,7 +216,7 @@ const WARN_WORDS = [
 // Searches every store through Google Shopping and returns one best listing
 // per store, cheapest confident match first. fetchImpl is injectable for tests.
 // Resale and used marketplaces: shown, but never the best price.
-const RESALE = /\b(ebay|mercari|poshmark|whatnot|stockx|goat|tiktok ?shop|depop|grailed|offerup|facebook|kidizen|therealreal|vinted|swappa|back ?market|decluttr|gazelle|thredup|tradesy|vestiaire|curtsy)\b/i;
+const RESALE = /\b(ebay|mercari|poshmark|whatnot|stockx|goat|tiktok ?shop|depop|grailed|offerup|facebook|kidizen|the ?real ?real|fashionphile|rebag|vinted|swappa|back ?market|decluttr|gazelle|thredup|tradesy|vestiaire|curtsy)\b/i;
 const isResale = (source) => RESALE.test(String(source || ''));
 // Kids' sizes (TD/PS/GS etc.) unless the search asked for them.
 const KIDS = /\b(td|ps|gs|toddlers?|little kids?|big kids?|grade school|pre-?school|youth|infants?|baby|boys'?|girls'?)\b/i;
@@ -421,7 +421,7 @@ const MAJOR = new Set([
 
 // Major if it's on the list, or it's the brand's own store (source "Dyson" for a Dyson product).
 function isMajor(source, productTitle = '') {
-  const key = normalizeRetailerSource(source).replace(/(store|shop|official|us|usa)$/g, '');
+  const key = normalizeRetailerSource(source).replace(/^the(?=[a-z]{4})/, '').replace(/(store|shop|official|us|usa)$/g, '');
   if (MAJOR.has(key) || key.startsWith('bhphoto')) return true;
   const brand = String(productTitle).trim().split(/\s+/)[0] || '';
   const b = brand.toLowerCase().replace(/[^a-z0-9]/g, '');

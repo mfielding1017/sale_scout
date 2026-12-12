@@ -42,6 +42,15 @@ function sameStoreDeal(bought, deals) {
 }
 const boughtOpen = (it, now) => !!(it.bought && now <= it.bought.until);
 
+// The price that counts: the first confident, non-resale listing (deals are sorted big stores
+// first, then by price). Resale or unsure listings never trigger alerts.
+function bestDeal(deals) {
+  return (deals || []).find((d) => d.sure !== false && !d.resale && d.price > 0) || null;
+}
+// Google sometimes leaves a store out of one search. To avoid "drops" when it comes back,
+// a drop has to beat the lowest price seen in the last few days, not just the last scan.
+const FLICKER_DAYS = 3;
+
 // items: the user's tracked items. fresh: { [itemId]: deals[] } from new searches.
 // variants: { [itemId]: Google's size list }. Returns the updated items and new alerts.
 function applyScan(items, fresh, { onlyTarget = false, now = Date.now(), variants = {} } = {}) {
@@ -50,8 +59,13 @@ function applyScan(items, fresh, { onlyTarget = false, now = Date.now(), variant
     if (it.bought && !boughtOpen(it, now)) return it.bought.closed ? it : { ...it, bought: { ...it.bought, closed: true } };
     const deals = fresh[it.id];
     if (!deals || !deals.length) return it;
-    const before = it.deals && it.deals[0] ? it.deals[0].price : deals[0].price;
-    const after = deals[0].price;
+    const top = bestDeal(deals);
+    if (!top) return { ...it, checked: now }; // nothing trustworthy this time: keep the old prices
+    const prevBest = bestDeal(it.deals);
+    const before = prevBest ? prevBest.price : top.price;
+    const after = top.price;
+    const recent = (it.history || []).filter((h) => now - h.t <= FLICKER_DAYS * DAY && h.p > 0).map((h) => h.p);
+    const ref = Math.min(before, ...recent);
     const history = [...(it.history || []), { p: after, t: now }].slice(-90);
     const next = {
       ...it,
@@ -67,7 +81,7 @@ function applyScan(items, fresh, { onlyTarget = false, now = Date.now(), variant
       if (st) {
         next.sizeOk = st;
         if (it.sizeOk === 'out' && st === 'in' && !it.bought) {
-          alerts.push({ kind: 'size', id: it.id, name: it.title, store: deals[0].source, link: deals[0].link || '', from: after, to: after, hit: false, t: now, size });
+          alerts.push({ kind: 'size', id: it.id, name: it.title, store: top.source, link: top.link || '', from: after, to: after, hit: false, t: now, size });
         }
       }
     }
@@ -87,10 +101,10 @@ function applyScan(items, fresh, { onlyTarget = false, now = Date.now(), variant
       return next;
     }
 
-    if (after < before - 0.009) {
+    if (after < ref - 0.009) {
       const hit = !!(it.target && after <= it.target);
       if (!onlyTarget || hit) {
-        alerts.push({ kind: 'drop', id: it.id, name: it.title, store: deals[0].source, link: deals[0].link || '', from: before, to: after, hit, t: now, size, sizeOk: next.sizeOk || '' });
+        alerts.push({ kind: 'drop', id: it.id, name: it.title, store: top.source, link: top.link || '', from: ref, to: after, hit, t: now, size, sizeOk: next.sizeOk || '' });
       }
     }
     return next;
@@ -124,17 +138,22 @@ function mergeIntoLatest(latestItems, scannedItems, now = Date.now()) {
 function applyListScan(items, fresh, now = Date.now()) {
   const drops = [];
   const out = items.map((it) => {
-    const deals = (fresh[it.id] || []).filter((d) => d.sure !== false && !d.resale);
+    const deals = (fresh[it.id] || []).filter((d) => d.sure !== false && !d.resale && d.price > 0);
     if (!deals.length) return it;
     const best = deals[0];
-    const next = { ...it, price: best.price, store: best.source, link: best.link || '', checked: now, stores: deals.length };
-    if (typeof it.price === 'number' && best.price < it.price - 0.009) {
+    // Prices seen recently, starting with the price it was added at.
+    const prior = ((it.seen && it.seen.length) ? it.seen : typeof it.price === 'number' ? [{ p: it.price, t: it.checked || it.at || now }] : [])
+      .filter((h) => now - h.t <= FLICKER_DAYS * DAY);
+    const seen = [...prior, { p: best.price, t: now }].slice(-12);
+    const next = { ...it, price: best.price, store: best.source, link: best.link || '', checked: now, stores: deals.length, seen };
+    const ref = Math.min(typeof it.price === 'number' ? it.price : Infinity, ...prior.map((h) => h.p));
+    if (ref !== Infinity && best.price < ref - 0.009) {
       next.drop = round((it.first || it.price) - best.price);
-      drops.push({ id: it.id, name: it.title, store: best.source, link: best.link || '', from: it.price, to: best.price, t: now });
+      drops.push({ id: it.id, name: it.title, store: best.source, link: best.link || '', from: ref, to: best.price, t: now });
     }
     return next;
   });
   return { items: out, drops };
 }
 
-module.exports = { applyScan, mergeIntoLatest, sizeStatus, applyListScan, boughtOpen, DAY };
+module.exports = { bestDeal, applyScan, mergeIntoLatest, sizeStatus, applyListScan, boughtOpen, DAY };
